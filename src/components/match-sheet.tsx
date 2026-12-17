@@ -166,6 +166,10 @@ export function MatchSheet({
 
   const save = async () => {
     if (!hostId || !at) return;
+    if (match?.session_id) {
+      setError('Edit the league meetup instead.');
+      return;
+    }
 
     const fields = {
       date_time: at,
@@ -259,7 +263,7 @@ export function MatchSheet({
   };
 
   const remove = async () => {
-    if (!match) return;
+    if (!match || match.session_id) return;
 
     setIsSaving(true);
     try {

@@ -90,6 +90,7 @@ export function MatchDetailSheet({
   visible,
   onClose,
   onEdit,
+  onEditMeetup,
   action,
   calendarSent,
   onAddToCalendar,
@@ -114,12 +115,14 @@ export function MatchDetailSheet({
    * they are not allowed to use.
    */
   onEdit?: () => void;
+  onEditMeetup?: () => void;
   /** The screen's seat control, so joining does not mean closing this first. */
   action?: ReactNode;
 }) {
   const isHost = match.host_id === userId;
   const isOver = match.status === 'canceled' || match.status === 'completed';
-  const canEdit = isHost && !isOver && Boolean(onEdit);
+  const canEdit = !match.session_id && isHost && !isOver && Boolean(onEdit);
+  const canEditMeetup = Boolean(match.session_id && !isOver && onEditMeetup);
   const taken = match.players.length;
 
   /**
@@ -171,7 +174,7 @@ export function MatchDetailSheet({
           in view from inside the sheet. */}
       {match.status === 'canceled' ? (
         <Text style={[text.bodyStrong, { color: colors.danger }]}>
-          This match was called off by the host.
+          {match.session_id ? 'This league table was canceled.' : 'This match was called off by the host.'}
         </Text>
       ) : null}
       {match.status === 'completed' ? (
@@ -206,6 +209,10 @@ export function MatchDetailSheet({
           <MapLink onPress={() => openMap(match)} style={{ marginTop: 8 }} />
         ) : null}
       </SheetSection>
+
+      {match.session_id && !isOver && !canEditMeetup ? (
+        <Text style={[text.meta, { color: colors.inkMuted }]}>Date, time and venue are managed by your league organizer.</Text>
+      ) : null}
 
       <SheetSection title={`Players · ${taken} of ${SEATS_PER_MATCH} seats taken`}>
         <Roster
@@ -278,9 +285,10 @@ export function MatchDetailSheet({
       {/* Only what this member can actually do. The host gets Edit, which is where
           cancelling and deleting live; everyone else gets whichever seat control the
           screen passed in, or nothing — and with nothing, no footer rule either. */}
-      {action || canEdit ? (
+      {action || canEdit || canEditMeetup ? (
         <SheetFooter>
           {action}
+          {canEditMeetup ? <Button variant="dark" icon="pencil" label="Edit meetup" onPress={onEditMeetup!} /> : null}
           {canEdit ? <Button variant="dark" icon="pencil" label="Edit match" onPress={onEdit!} /> : null}
         </SheetFooter>
       ) : null}

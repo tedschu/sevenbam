@@ -492,7 +492,7 @@ export default function BrowseMatchesScreen() {
         userId={userId ?? ''}
         distance={distanceFrom(origin, match)}
         now={loadedAt}
-        onEdit={() => setEditingMatchId(match.id)}
+        onEdit={match.session_id ? undefined : () => setEditingMatchId(match.id)}
         action={matchAction(match)}
         detailAction={
           hasSeatControl(match, userId ?? '') ? (

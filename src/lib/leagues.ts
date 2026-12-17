@@ -94,8 +94,14 @@ export type LeagueSession = {
   date_time: string;
   location: string;
   location_detail: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  time_zone: string | null;
+  canceled_at: string | null;
   /** How many tables the draw produced. Zero until it has been drawn. */
   tables: number;
+  /** Tables still eligible to move or cancel. */
+  unplayed_tables: number;
   /** True once any table has been played, at which point redrawing is refused. */
   played: boolean;
   /** Tables of this meetup currently offered to people outside the league. */
@@ -445,7 +451,7 @@ export async function renameSeason(seasonId: string, name: string) {
 export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> {
   const { data, error } = await supabase
     .from('league_sessions')
-    .select('id, sequence, date_time, location, location_detail, matches (id, status, needs_sub)')
+    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, matches (id, status, needs_sub)')
     .eq('season_id', seasonId)
     .order('sequence');
 
@@ -463,9 +469,14 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       date_time: row.date_time,
       location: row.location,
       location_detail: row.location_detail,
+      latitude: row.latitude,
+      longitude: row.longitude,
+      time_zone: row.time_zone,
+      canceled_at: row.canceled_at,
       tables: matches.length,
+      unplayed_tables: matches.filter((match) => match.status === 'open' || match.status === 'full').length,
       played: matches.some((match) => match.status === 'completed'),
-      subs_open: matches.filter((match) => match.needs_sub).length,
+      subs_open: matches.filter((match) => match.needs_sub && (match.status === 'open' || match.status === 'full')).length,
     };
   });
 }
@@ -640,8 +651,22 @@ export async function setSessionSeating(
   return (data as number) ?? 0;
 }
 
+/** Resolve the season for a league table shortcut; RLS applies to this lookup. */
+export async function fetchSessionSeasonId(sessionId: string): Promise<string> {
+  const { data, error } = await supabase.from('league_sessions')
+    .select('season_id').eq('id', sessionId).single();
+  if (error) throw error;
+  return data.season_id;
+}
+
+export async function cancelSession(sessionId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('cancel_league_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data ?? 0;
+}
+
 export async function deleteSession(sessionId: string) {
-  const { error } = await supabase.from('league_sessions').delete().eq('id', sessionId);
+  const { error } = await supabase.rpc('remove_empty_league_session', { p_session_id: sessionId });
   if (error) throw error;
 }
 

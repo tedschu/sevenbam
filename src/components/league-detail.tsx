@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   Share,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -53,6 +54,7 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   createSeason,
   createSessions,
+  cancelSession,
   deleteLeague,
   deleteSession,
   drawSession,
@@ -61,6 +63,7 @@ import {
   fetchSeasons,
   renameSeason,
   fetchSessions,
+  fetchSessionSeasonId,
   fetchSessionTables,
   hasUnseenRoleChange,
   inviteUrlFor,
@@ -88,9 +91,10 @@ import {
   type Availability,
   type SessionAttendance,
 } from '@/lib/attendance';
-import { changeNotice, changesBetween, type Change } from '@/lib/change-notice';
+import { AppOrigin, changeNotice, changesBetween, type Change, type EventDetails } from '@/lib/change-notice';
 import {
   fetchLeagueMemberEmails,
+  fetchMeetupRecipientEmails,
   fetchLeagueOrganizerContact,
   fetchMyContact,
   fetchMyEmail,
@@ -172,12 +176,16 @@ export function LeagueDetail({
   userId,
   onBack,
   onChanged,
+  requestedMeetup,
+  onMeetupRequestHandled,
 }: {
   league: MyLeague;
   userId: string;
   onBack: () => void;
   /** Called when membership or the league's name changes, so the list behind this can refresh. */
   onChanged: () => void;
+  requestedMeetup?: string | null;
+  onMeetupRequestHandled?: () => void;
 }) {
   const theme = useTheme();
   /**
@@ -212,6 +220,10 @@ export function LeagueDetail({
   const [isLoading, setIsLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollToEditor = useRef(false);
+  const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
   const [copied, setCopied] = useState(false);
   /** The league's name while an organizer is renaming it; null when not. */
   const [leagueNameDraft, setLeagueNameDraft] = useState<string | null>(null);
@@ -249,6 +261,10 @@ export function LeagueDetail({
   /** Set between saving a moved meetup and answering the offer to announce it. */
   const [changes, setChanges] = useState<Change[]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  // Snapshot the saved details before clearing the editor. The email must not
+  // read editable/cleared form fields after the change has landed.
+  const [noticeEvent, setNoticeEvent] = useState<EventDetails | null>(null);
+  const [noticeCanceled, setNoticeCanceled] = useState(false);
   /**
    * Availability for the meetups on screen, keyed by meetup. Loaded alongside them
    * rather than folded into `fetchSessions`, because the counts come from a view
@@ -548,7 +564,7 @@ export function LeagueDetail({
     setBusy(`scores-${session.id}`);
     try {
       const found = await fetchSessionTables(session.id);
-      setScoringTables(found.filter((table) => table.seats.length > 0));
+      setScoringTables(found.filter((table) => table.seats.length > 0 && table.status !== 'canceled'));
       setScoringSession(session);
       setError(null);
     } catch (cause) {
@@ -756,23 +772,52 @@ export function LeagueDetail({
   };
 
   /** Opens the form on an existing meetup, with its own details in the fields. */
-  const startEditing = (session: LeagueSession) => {
+  const startEditing = useCallback((session: LeagueSession) => {
     const at = new Date(session.date_time);
 
+    scrollToEditor.current = true;
     setEditingSession(session);
     setIsAddingSession(false);
     setSessionDate(localDateISO(at));
     setSessionTime(formatTimeOfDay(at));
     setSessionVenue(session.location);
     setSessionDetail(session.location_detail);
-    // Cleared rather than carried over: the sheet has no coordinates for a venue
-    // it did not just look up, and stale ones would put the meetup in the wrong
-    // town. Re-picking the venue from the suggestions restores them.
-    setSessionAt(null);
-    setSessionZone(null);
+    // Retain resolved coordinates and zone for date-only edits. Typing a
+    // different venue still clears them in the existing autocomplete handler.
+    setSessionAt(session.latitude !== null && session.longitude !== null
+      ? { latitude: session.latitude, longitude: session.longitude } : null);
+    setSessionZone(session.time_zone);
     setSessionRepeat('once');
     setError(null);
-  };
+    setSuccess(null);
+  }, []);
+
+  useEffect(() => {
+    if (!requestedMeetup || isLoading) return;
+    let active = true;
+    (async () => {
+      try {
+        if (!canRun) throw new Error('Only a league organizer can edit this meetup.');
+        const targetSeason = await fetchSessionSeasonId(requestedMeetup);
+        if (!seasons.some((season) => season.id === targetSeason)) {
+          throw new Error('This meetup is not in this league.');
+        }
+        const found = await fetchSeasonMeetups(targetSeason, userId);
+        if (!active) return;
+        const session = found.sessions.find((item) => item.id === requestedMeetup);
+        if (!session || session.canceled_at) throw new Error('This meetup is no longer editable.');
+        setSeasonId(targetSeason);
+        setSessions(found.sessions);
+        setAttendance_(found.attendance);
+        startEditing(session);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not open that meetup.');
+      } finally {
+        if (active) onMeetupRequestHandled?.();
+      }
+    })();
+    return () => { active = false; };
+  }, [requestedMeetup, isLoading, canRun, seasons, userId, startEditing, onMeetupRequestHandled]);
 
   const stopEditing = () => {
     setEditingSession(null);
@@ -783,7 +828,7 @@ export function LeagueDetail({
   };
 
   const saveSession = async () => {
-    if (!editingSession) return;
+    if (!editingSession || !canRun || editingSession.canceled_at) return;
 
     const at = toTimestamp(sessionDate, sessionTime);
     if (!at || sessionVenue.trim().length === 0) {
@@ -802,19 +847,28 @@ export function LeagueDetail({
 
     setBusy('session');
     try {
-      await updateSession(editingSession.id, after);
+      const sessionId = editingSession.id;
+      const movedCount = await updateSession(sessionId, after);
       const moved = changesBetween(editingSession, after);
-
       stopEditing();
-      await reloadSessions();
+      setSuccess(`Meetup updated. ${movedCount} ${movedCount === 1 ? 'table updated' : 'tables updated'}.`);
       setError(null);
+      dismissNotice();
 
-      // Only a change of when or where is worth interrupting anybody about; see
-      // the same rule on the match sheet.
+      // A notification lookup or list refresh failing must not report the saved
+      // edit as failed. All recipients are scoped to this meetup on the server.
       if (moved.length > 0) {
+        setNoticeEvent(after);
+        setNoticeCanceled(false);
         setChanges(moved);
-        setRecipients((await fetchLeagueMemberEmails(league.id)).filter((who) => who.email));
+        try {
+          setRecipients(await fetchMeetupRecipientEmails(sessionId));
+        } catch {
+          setError('Meetup saved, but email recipients could not be loaded.');
+          setRecipients([]);
+        }
       }
+      await reloadSessions().catch(() => setError('Meetup saved. Reopen the league to refresh the schedule.'));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not change that meetup.');
     } finally {
@@ -823,52 +877,72 @@ export function LeagueDetail({
   };
 
   const sendSessionNotice = async () => {
-    const at = toTimestamp(sessionDate, sessionTime);
-    if (!at) return;
-
+    if (!noticeEvent) return;
     setBusy('notice');
-    const { subject, body } = changeNotice({
-      title: `${league.name} · ${sessionVenue.trim() || 'meetup'}`,
-      changes,
-      after: {
-        date_time: at,
-        location: sessionVenue.trim(),
-        location_detail: sessionDetail,
-      },
-      where: 'My Matches',
-      from: await fetchMyContact(),
-    });
-
-    const { omitted } = await openGroupEmail({
-      self: await fetchMyEmail(),
-      recipients,
-      subject,
-      body,
-    });
-
-    setBusy(null);
-    if (omitted > 0) {
-      setError(
-        `${omitted} ${omitted === 1 ? 'address' : 'addresses'} did not fit in one message — tell them directly.`
-      );
-      return;
+    try {
+      const title = `${league.name} · ${noticeEvent.location}`;
+      const { subject, body } = noticeCanceled
+        ? {
+            subject: `Meetup canceled · ${title}`,
+            body: `${title} on ${formatWhen(noticeEvent.date_time)} has been canceled.\n\nCheck My Matches or your league schedule: ${AppOrigin}\n\nIf you saved this event to your calendar, please remove it.\n\n— SEVEN BAM`,
+          }
+        : changeNotice({
+            title, changes, after: noticeEvent, where: 'My Matches',
+            from: await fetchMyContact(),
+          });
+      const { omitted } = await openGroupEmail({
+        self: await fetchMyEmail(), recipients, subject,
+        body: noticeCanceled ? body : body + '\n\nIf you saved this meetup to your calendar, please update it.',
+      });
+      if (omitted > 0) {
+        setError(`${omitted} ${omitted === 1 ? 'address' : 'addresses'} did not fit — tell them directly.`);
+        return;
+      }
+      dismissNotice();
+    } catch {
+      setError('Could not open your email app. The meetup change was saved.');
+    } finally {
+      setBusy(null);
     }
-    dismissNotice();
   };
 
   const dismissNotice = () => {
     setChanges([]);
     setRecipients([]);
+    setNoticeEvent(null);
+    setNoticeCanceled(false);
   };
 
-  const removeSession = async (session: LeagueSession) => {
+  const confirmSessionRemoval = async () => {
+    if (!confirmation || !canRun) return;
+    const { session, action } = confirmation;
+    setError(null);
     setBusy(session.id);
     try {
-      await deleteSession(session.id);
-      await reloadSessions();
-      setError(null);
+      if (action === 'remove') {
+        await deleteSession(session.id);
+        setSuccess('Meetup removed.');
+      } else {
+        const count = await cancelSession(session.id);
+        setSuccess(`Meetup canceled. ${count} unplayed ${count === 1 ? 'table canceled' : 'tables canceled'}.`);
+        setRecipients([]);
+        setNoticeEvent(session);
+        setNoticeCanceled(true);
+        setChanges([]);
+        try {
+          setRecipients(await fetchMeetupRecipientEmails(session.id));
+        } catch {
+          setRecipients([]);
+          setError('Meetup canceled, but email recipients could not be loaded.');
+        }
+      }
+      if (editingSession?.id === session.id) stopEditing();
+      setConfirmation(null);
+      setPlacing(null);
+      await reloadSessions().catch(() => setError('Meetup saved. Reopen the league to refresh the schedule.'));
+      await refreshSeating(session.id).catch(() => {});
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not remove that meetup.');
+      setError(cause instanceof Error ? cause.message : 'Could not change that meetup.');
     } finally {
       setBusy(null);
     }
@@ -1026,14 +1100,14 @@ export function LeagueDetail({
    * the season on screen, which is the one they are looking at.
    */
   const nextSession =
-    sessions.find((session) => new Date(session.date_time) >= new Date()) ?? null;
+    sessions.find((session) => !session.canceled_at && new Date(session.date_time) >= new Date()) ?? null;
 
   return (
     <>
       {/* The ribbon is placed a little tighter than the tab screens', per the
           handoff's placement table — this screen leads with a back button rather
           than an app mark, so the curve has less to clear. */}
-      <ScreenScaffold ribbon="compact" ribbonStyle={{ top: -30, right: -90 }}>
+      <ScreenScaffold scrollRef={scrollRef} ribbon="compact" ribbonStyle={{ top: -30, right: -90 }}>
         {/* Back and share. The share sheet hands over the same invite link the
             card below copies, so the two cannot describe different leagues. */}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -1249,7 +1323,7 @@ export function LeagueDetail({
                 key={season.id}
                 label={season.name}
                 selected={season.id === seasonId}
-                onPress={() => setSeasonId(season.id)}
+                onPress={() => { stopEditing(); setIsAddingSession(false); setSeasonId(season.id); }}
               />
             ))}
           </View>
@@ -1276,7 +1350,24 @@ export function LeagueDetail({
             }
           />
 
-          {changes.length > 0 ? (
+          {success ? (
+            <View style={{ backgroundColor: designPillTones.info.bg, borderRadius: designRadius.inset, padding: 12 }}>
+              <Text style={[designText.bodyStrong, { color: designPillTones.info.fg }]}>{success}</Text>
+            </View>
+          ) : null}
+
+          {noticeCanceled && noticeEvent ? (
+            <Card gap={8}>
+              <Text style={designText.bodyStrong}>Meetup canceled. Tell players?</Text>
+              <Text style={[designText.meta, { color: designColors.inkMuted }]}>
+                {recipients.length > 0 ? 'Open an email draft to notify league members and seated substitutes.' : 'No email recipients are available. Please notify players directly.'}
+              </Text>
+              {recipients.length > 0 ? <GradientButton label="Write the email" busy={busy === 'notice'} onPress={sendSessionNotice} /> : null}
+              <Button variant="outline" label="Done" disabled={busy === 'notice'} onPress={dismissNotice} />
+            </Card>
+          ) : null}
+
+          {!noticeCanceled && changes.length > 0 && noticeEvent ? (
             <ChangeNoticePrompt
               changes={changes}
               recipients={recipients.length}
@@ -1287,7 +1378,14 @@ export function LeagueDetail({
           ) : null}
 
           {isAddingSession || editingSession ? (
+            <View key={editingSession?.id ?? 'new-meetup'} onLayout={(event) => {
+              if (editingSession && scrollToEditor.current) {
+                scrollToEditor.current = false;
+                scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
+              }
+            }}>
             <Card gap={16}>
+              {editingSession ? <Text style={[designText.sectionTitle, { color: designColors.ink }]}>Edit meetup</Text> : null}
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TextInput
                   value={sessionDate}
@@ -1395,11 +1493,8 @@ export function LeagueDetail({
                   that is worth knowing while deciding rather than afterwards. */}
               {editingSession && editingSession.tables > 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  {editingSession.tables} drawn{' '}
-                  {editingSession.tables === 1 ? 'table moves' : 'tables move'} with it.
-                  {editingSession.played
-                    ? ' Tables already played keep the details they were played under.'
-                    : ''}
+                  All unplayed tables move with this meetup. Seating stays the same.
+                  {editingSession.played ? ' Played tables keep their original details.' : ''}
                 </ThemedText>
               ) : null}
 
@@ -1417,7 +1512,9 @@ export function LeagueDetail({
                 busy={busy === 'session'}
                 onPress={editingSession ? saveSession : addSession}
               />
+              {editingSession ? <Button variant="soft" label="Cancel edit" disabled={busy === 'session'} onPress={stopEditing} /> : null}
             </Card>
+            </View>
           ) : null}
 
           {sessions.length === 0 && !isAddingSession ? (
@@ -1438,7 +1535,8 @@ export function LeagueDetail({
              * drawn and nothing played is precisely the one still owed its
              * scores.
              */
-            const pills: PillSpec[] = session.played
+            const canceled = Boolean(session.canceled_at);
+            const pills: PillSpec[] = canceled ? [{ label: 'Canceled', tone: 'sub' }] : session.played
               ? [{ label: 'Played', tone: 'neutral' }]
               : isPast(session) && drawn
                 ? [{ label: 'Scores needed', tone: 'sub' }]
@@ -1448,13 +1546,13 @@ export function LeagueDetail({
                of it: nobody knows when a night finishes, and an organizer typing
                the card while the tables are still packing up is the case to
                design for. */
-            const canScore = canRun && isPast(session) && drawn;
+            const canScore = canRun && drawn && (canceled ? session.played : isPast(session));
             /* The note explaining Draw and Ask subs, on the first meetup that
                still has them rather than on every card. The handoff puts it under
                each one; repeated down a season of six meetups it becomes a wall,
                and it is the same two sentences every time. */
             const firstActionable =
-              sessions.findIndex((other) => !other.played) === index && canRun;
+              sessions.findIndex((other) => !other.played && !other.canceled_at) === index && canRun;
 
             return (
               <Card key={session.id}>
@@ -1465,7 +1563,7 @@ export function LeagueDetail({
                   title={`${session.sequence} · ${session.location}`}
                   meta={[
                     formatWhen(session.date_time),
-                    isOrganizer
+                    isOrganizer && !canceled
                       ? `${here(session).going} in${
                           here(session).not_going > 0 ? ` · ${here(session).not_going} out` : ''
                         }`
@@ -1479,7 +1577,9 @@ export function LeagueDetail({
                 {/* The line saying how many tables there are is the thing somebody
                     is looking at when they wonder who is at them, so it is the
                     control rather than a separate button. */}
-                {drawn ? (
+                {canceled && !drawn ? (
+                  <InsetWell><Text style={[designText.meta, { color: designColors.inkMuted }]}>This meetup was canceled.</Text></InsetWell>
+                ) : drawn ? (
                   <Pressable
                     onPress={() => toggleSeating(session)}
                     accessibilityRole="button"
@@ -1536,7 +1636,7 @@ export function LeagueDetail({
 
                 {openSeating === session.id && placing !== session.id ? (
                   <View style={{ gap: 10 }}>
-                    {canRun && !session.played ? (
+                    {canRun && !session.played && !canceled ? (
                       <TextLink
                         icon="pencil"
                         label="Edit table placement"
@@ -1566,6 +1666,7 @@ export function LeagueDetail({
                             </ThemedText>
                             {table.needs_sub ? <Pill label="Open to subs" tone="hosting" /> : null}
                             {table.status === 'completed' ? <Pill label="Played" tone="neutral" /> : null}
+                            {table.status === 'canceled' ? <Pill label="Canceled" tone="sub" /> : null}
                           </View>
 
                           {table.seats.map((seat) => (
@@ -1618,7 +1719,7 @@ export function LeagueDetail({
                 {/* Everybody answers, including the organizer — they play too.
                     Going is the default and stays unmarked until it is chosen, so
                     the row does not claim an answer nobody gave. */}
-                {isPast(session) ? null : busy === `rsvp-${session.id}` ? (
+                {isPast(session) || canceled ? null : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1661,7 +1762,7 @@ export function LeagueDetail({
                   )
                 ) : null}
 
-                {canRun ? (
+                {canRun && !canceled ? (
                   busy === session.id ? (
                     <ActivityIndicator />
                   ) : (
@@ -1708,7 +1809,7 @@ export function LeagueDetail({
                       <Button
                         variant="plain"
                         icon="pencil"
-                        label="Edit"
+                        label="Edit meetup"
                         onPress={() => startEditing(session)}
                         style={{ flex: 1, paddingHorizontal: 0 }}
                       />
@@ -1718,14 +1819,33 @@ export function LeagueDetail({
                           size={48}
                           icon="archive"
                           accessibilityLabel="Remove meetup"
-                          onPress={() => removeSession(session)}
+                          onPress={() => setConfirmation({ session, action: 'remove' })}
                         />
                       ) : null}
                     </View>
                   )
                 ) : null}
 
-                {firstActionable && !session.played ? (
+                {canRun && !canceled && (!session.played || session.unplayed_tables > 0) ? (
+                  confirmation?.session.id === session.id ? (
+                    <Card style={{ backgroundColor: designPillTones.sub.bg }} gap={8}>
+                      <Text style={[designText.bodyStrong, { color: designColors.ink }]}>
+                        {confirmation.action === 'cancel' ? 'Cancel this meetup?' : 'Remove this meetup?'}
+                      </Text>
+                      <Text style={[designText.meta, { color: designColors.inkMuted }]}>
+                        {confirmation.action === 'cancel'
+                          ? 'All unplayed tables will be canceled and removed from substitute recruitment. Seating records and any completed scores are kept.'
+                          : 'This undrawn meetup will be removed from the schedule.'}
+                      </Text>
+                      <Button variant="danger" label={confirmation.action === 'cancel' ? 'Confirm cancellation' : 'Confirm removal'} busy={busy === session.id} onPress={confirmSessionRemoval} />
+                      <Button variant="plain" label="Keep meetup" disabled={busy === session.id} onPress={() => setConfirmation(null)} />
+                    </Card>
+                  ) : (
+                    <TextLink label="Cancel meetup" color={designColors.danger} onPress={() => setConfirmation({ session, action: 'cancel' })} />
+                  )
+                ) : null}
+
+                {firstActionable && !session.played && !canceled ? (
                   <InfoNote
                     rows={[
                       {
