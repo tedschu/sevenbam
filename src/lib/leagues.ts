@@ -11,7 +11,7 @@ export type LeagueRole = 'organizer' | 'member';
  * What the signed-in account is to a league, including being nothing to it.
  *
  * `viewer` never comes from the database — there is no such role and
- * `setLeagueRole` will not accept one. It is what an admin reading the app in
+ * `updateLeagueMember` will not accept one. It is what an admin reading the app in
  * global view is to a league they do not belong to, and it exists so that every
  * screen drawn from `role` keeps working without learning about admins: a viewer
  * is not an organizer, so no control that asks "may I run this?" appears, and the
@@ -78,6 +78,8 @@ export type MyLeague = League & {
 export type LeagueMember = {
   profile_id: string;
   role: LeagueRole;
+  is_regular: boolean;
+  is_substitute: boolean;
   profile: { id: string; name: string | null; avatar_url: string | null } | null;
 };
 
@@ -371,7 +373,7 @@ export async function updateLeague(leagueId: string, changes: { name: string; co
 export async function fetchLeagueMembers(leagueId: string): Promise<LeagueMember[]> {
   const { data, error } = await supabase
     .from('league_members')
-    .select('profile_id, role, profile:profiles (id, name, avatar_url)')
+    .select('profile_id, role, is_regular, is_substitute, profile:profiles (id, name, avatar_url)')
     .eq('league_id', leagueId)
     .order('joined_at');
 
@@ -379,26 +381,22 @@ export async function fetchLeagueMembers(leagueId: string): Promise<LeagueMember
   return (data ?? []) as LeagueMember[];
 }
 
-/**
- * Hands the league to another member, or takes it back.
- *
- * A plain update rather than an RPC: the "Organizers can change roles" policy
- * already says who may do this, so a function would only restate it somewhere
- * else. The one rule RLS cannot express — that the last organizer may not step
- * down — is a trigger on the table, so the error surfaces here as an ordinary
- * failed write with a message worth showing. See 20260826180000.
- *
- * Organizer is the whole of running a league, not a lesser deputy role: whoever
- * holds it can move meetups, draw tables, archive, delete, and promote further
- * organizers. There is deliberately no rank among them and none of it keys off
- * `created_by`, so handing it over is a real handover rather than a loan.
- */
-export async function setLeagueRole(leagueId: string, profileId: string, role: LeagueRole) {
+// Patch just the selected role. Organizer-only RLS and the role constraints
+// apply even when two organizers edit the same membership concurrently.
+export type MembershipChange = Partial<Pick<LeagueMember, 'role' | 'is_regular' | 'is_substitute'>>;
+
+export async function updateLeagueMember(
+  leagueId: string,
+  profileId: string,
+  changes: MembershipChange
+) {
   const { error } = await supabase
     .from('league_members')
-    .update({ role })
+    .update(changes)
     .eq('league_id', leagueId)
-    .eq('profile_id', profileId);
+    .eq('profile_id', profileId)
+    .select('profile_id')
+    .single();
 
   if (error) throw error;
 }
