@@ -367,6 +367,28 @@ export async function fetchUpcomingMatches(globalView = false): Promise<Match[]>
  * triggers, so a full or closed match rejects the insert rather than silently
  * overfilling.
  */
+export type SubstituteOpening = {
+  match_id: string;
+  date_time: string;
+  time_zone: string | null;
+  location_preview: string | null;
+  seats_left: number;
+  supplies_provided: boolean | null;
+};
+
+/** A separate projection: outsiders never download a private match. */
+export async function fetchSubstituteOpenings(): Promise<SubstituteOpening[]> {
+  const { data, error } = await supabase.rpc('public_substitute_openings');
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** The database checks the opening is still public and has an available seat. */
+export async function joinSubstituteOpening(matchId: string): Promise<void> {
+  const { error } = await supabase.rpc('join_substitute_match', { p_match_id: matchId });
+  if (error) throw error;
+}
+
 export async function joinMatch(matchId: string, userId: string) {
   const { error } = await supabase
     .from('match_players')

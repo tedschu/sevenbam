@@ -24,7 +24,6 @@ export type League = {
   name: string;
   color: LeagueColor;
   created_by: string;
-  invite_token: string;
   /** Discoverable from Browse. Off unless the organizer turns it on. */
   is_public: boolean;
   /** The organizer's cap, or null for none. */
@@ -104,8 +103,10 @@ export type LeagueSession = {
   unplayed_tables: number;
   /** True once any table has been played, at which point redrawing is refused. */
   played: boolean;
-  /** Tables of this meetup currently offered to people outside the league. */
+  /** Recruitment remains on when a published table fills. */
   subs_open: number;
+  subs_available: number;
+  sub_location_preview: string | null;
 };
 
 export type LeagueStanding = {
@@ -137,7 +138,7 @@ export async function fetchMyLeagues(userId: string, globalView = false): Promis
   const { data, error } = await supabase
     .from('league_members')
     .select(
-      'role, role_changed_at, role_ack_at, league:leagues (id, name, color, created_by, invite_token, is_public, max_members, archived_at)'
+      'role, role_changed_at, role_ack_at, league:leagues (id, name, color, created_by, is_public, max_members, archived_at)'
     )
     .eq('profile_id', userId)
     .order('joined_at');
@@ -180,7 +181,7 @@ async function fetchEveryLeague(userId: string): Promise<MyLeague[]> {
   const [all, mine] = await Promise.all([
     supabase
       .from('leagues')
-      .select('id, name, color, created_by, invite_token, is_public, max_members, archived_at')
+      .select('id, name, color, created_by, is_public, max_members, archived_at')
       .order('name'),
     fetchMyLeagues(userId),
   ]);
@@ -451,7 +452,7 @@ export async function renameSeason(seasonId: string, name: string) {
 export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> {
   const { data, error } = await supabase
     .from('league_sessions')
-    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, matches (id, status, needs_sub)')
+    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, sub_location_preview, matches (id, status, needs_sub)')
     .eq('season_id', seasonId)
     .order('sequence');
 
@@ -473,6 +474,8 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       longitude: row.longitude,
       time_zone: row.time_zone,
       canceled_at: row.canceled_at,
+      sub_location_preview: row.sub_location_preview,
+      subs_available: matches.filter((match) => match.needs_sub && match.status === 'open').length,
       tables: matches.length,
       unplayed_tables: matches.filter((match) => match.status === 'open' || match.status === 'full').length,
       played: matches.some((match) => match.status === 'completed'),
@@ -732,11 +735,24 @@ export async function fetchLeagueStandings(leagueId: string): Promise<LeagueStan
  * origin to read and falls back to the production host, because a link shared
  * from a phone has to work for whoever receives it.
  */
-export function inviteUrlFor(league: League) {
+export function inviteUrlFor(token: string) {
   const origin =
     Platform.OS === 'web' ? window.location.origin : 'https://tschusters-team-mahjong.expo.app';
 
-  return `${origin}/leagues?invite=${league.invite_token}`;
+  return `${origin}/leagues?invite=${encodeURIComponent(token)}`;
+}
+
+/** Scope the credential to organizers even if a member calls the API directly. */
+export async function fetchLeagueInviteToken(leagueId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('league_invite_token', { p_league_id: leagueId });
+  if (error) throw error;
+  if (!data) throw new Error('Only organizers can share an active league invite.');
+  return data;
+}
+
+export async function resetLeagueInvite(leagueId: string): Promise<void> {
+  const { error } = await supabase.rpc('reset_league_invite', { p_league_id: leagueId });
+  if (error) throw error;
 }
 
 /**
