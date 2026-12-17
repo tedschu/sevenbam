@@ -73,6 +73,8 @@ export type Database = {
       }
       league_members: {
         Row: {
+          is_regular: boolean
+          is_substitute: boolean
           joined_at: string
           league_id: string
           profile_id: string
@@ -81,6 +83,8 @@ export type Database = {
           role_changed_at: string | null
         }
         Insert: {
+          is_regular?: boolean
+          is_substitute?: boolean
           joined_at?: string
           league_id: string
           profile_id: string
@@ -89,6 +93,8 @@ export type Database = {
           role_changed_at?: string | null
         }
         Update: {
+          is_regular?: boolean
+          is_substitute?: boolean
           joined_at?: string
           league_id?: string
           profile_id?: string
@@ -811,6 +817,7 @@ export type Database = {
           confirmed: number | null
           expected_tables: number | null
           going: number | null
+          is_regular: boolean | null
           no_answer: number | null
           not_going: number | null
           roster: number | null

@@ -72,14 +72,14 @@ import {
   leaveLeague,
   acknowledgeRoleChange,
   setLeagueArchived,
-  setLeagueRole,
+  updateLeagueMember,
   updateLeague,
   updateLeagueVisibility,
   setSessionSeating,
   updateSession,
   type LeagueFootprint,
   type LeagueMember,
-  type LeagueRole,
+  type MembershipChange,
   type LeagueSession,
   type MyLeague,
   type SessionTable,
@@ -1024,18 +1024,18 @@ export function LeagueDetail({
   };
 
   /**
-   * Hands the league to another member, or takes it back.
+   * Refresh both membership and meetup counts after a role change.
    *
    * `onChanged` on every path, not only when it was your own row: the parent
    * holds this league's `role` and the screen's own controls are drawn from it,
    * so stepping down has to leave the list behind refreshed rather than showing a
    * league you no longer run as one you do.
    */
-  const changeRole = async (member: LeagueMember, role: LeagueRole) => {
+  const changeRole = async (member: LeagueMember, changes: MembershipChange) => {
     setBusy(`role-${member.profile_id}`);
     try {
-      await setLeagueRole(league.id, member.profile_id, role);
-      await load();
+      await updateLeagueMember(league.id, member.profile_id, changes);
+      await Promise.all([load(), reloadSessions()]);
       onChanged();
       setError(null);
     } catch (cause) {
@@ -1787,10 +1787,8 @@ export function LeagueDetail({
                   </InsetWell>
                 ) : null}
 
-                {/* Everybody answers, including the organizer — they play too.
-                    Going is the default and stays unmarked until it is chosen, so
-                    the row does not claim an answer nobody gave. */}
-                {isPast(session) || canceled || isViewer ? null : busy === `rsvp-${session.id}` ? (
+                {isPast(session) || canceled || isViewer || !here(session).isRegular ? null
+                  : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1926,7 +1924,7 @@ export function LeagueDetail({
                         chipFg: designPillTones.draw.fg,
                         term: drawLabel,
                         body:
-                          'deals everyone coming into tables of four and adds each table to their ' +
+                          'deals attending regulars into tables of four and adds each table to their ' +
                           "My Matches. It locks once a table is played, so scores can't be erased.",
                       },
                       {
@@ -1948,49 +1946,77 @@ export function LeagueDetail({
         </>
       ) : null}
 
-        <SectionHeader title="Members" />
+      <SectionHeader title="Members" />
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Regular players attend by default. Only regulars enter the automatic draw, even if
+          they also organize or substitute. Changes apply at the next draw.
+        </ThemedText>
+        {canRun ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            To switch roles, turn on the new role first. For a non-playing organizer, turn
+            off both playing roles.
+          </ThemedText>
+        ) : null}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
-          /**
-           * The last organizer keeps the role whatever the button says, because
-           * the trigger refuses it — so the control is not drawn at all rather
-           * than offered and then rejected. The note under the roster explains
-           * the absence, which a missing button cannot do by itself.
-           */
-          const canChangeRole = canRun && (!theyOrganize || organizers.length > 1);
+          const hasPlayingRole = member.is_regular || member.is_substitute;
+          const canChangeRole = canRun && (!theyOrganize || (organizers.length > 1 && hasPlayingRole));
+          const saving = busy === `role-${member.profile_id}`;
 
           return (
             <View
               key={member.profile_id}
               style={[
-                styles.memberRow,
+                { gap: 8 },
                 index > 0 && {
                   borderTopWidth: 1,
                   borderTopColor: designColors.divider,
                   paddingTop: 12,
                 },
               ]}>
-              <Avatar person={member.profile ?? { name: null }} size={40} ring={designColors.white} />
-              <ThemedText type="default" numberOfLines={1} style={styles.memberName}>
-                {member.profile?.name ?? 'Unnamed member'}
-                {isYou ? ' (you)' : ''}
-              </ThemedText>
-              {theyOrganize ? <Pill label="Organizer" tone="info" /> : null}
-
-              {busy === `role-${member.profile_id}` ? (
-                <ActivityIndicator />
-              ) : canChangeRole ? (
-                <Button
-                  variant="plain"
-                  size="xs"
-                  /* "Make member" rather than "Remove": next to a name, on a row
-                     that an organizer can also delete people from, "remove" reads
-                     as throwing them out of the league altogether. */
-                  label={theyOrganize ? (isYou ? 'Step down' : 'Make member') : 'Make organizer'}
-                  onPress={() => changeRole(member, theyOrganize ? 'member' : 'organizer')}
-                />
+              <View style={styles.memberRow}>
+                <Avatar person={member.profile ?? { name: null }} size={40} ring={designColors.white} />
+                <View style={styles.memberName}>
+                  <ThemedText type="default">
+                    {member.profile?.name ?? 'Unnamed member'}
+                    {isYou ? ' (you)' : ''}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {[
+                      theyOrganize && (hasPlayingRole ? 'Organizer' : 'Non-playing organizer'),
+                      member.is_regular && 'Regular player',
+                      member.is_substitute && 'Substitute pool',
+                    ].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                </View>
+                {saving ? (
+                  <ActivityIndicator />
+                ) : canChangeRole ? (
+                  <Button
+                    variant="plain"
+                    size="xs"
+                    label={theyOrganize ? (isYou ? 'Step down' : 'Make member') : 'Make organizer'}
+                    onPress={() => changeRole(member, { role: theyOrganize ? 'member' : 'organizer' })}
+                  />
+                ) : null}
+              </View>
+              {canRun ? (
+                <>
+                  <Toggle
+                    label="Regular player"
+                    value={member.is_regular}
+                    disabled={!!busy || (!theyOrganize && !member.is_substitute)}
+                    onValueChange={(is_regular) => changeRole(member, { is_regular })}
+                  />
+                  <Toggle
+                    label="Substitute pool"
+                    value={member.is_substitute}
+                    disabled={!!busy || (!theyOrganize && !member.is_regular)}
+                    onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
+                  />
+                </>
               ) : null}
             </View>
           );
