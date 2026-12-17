@@ -67,6 +67,8 @@ import {
   fetchSessionTables,
   hasUnseenRoleChange,
   inviteUrlFor,
+  fetchLeagueInviteToken,
+  resetLeagueInvite,
   leaveLeague,
   acknowledgeRoleChange,
   setLeagueArchived,
@@ -87,6 +89,7 @@ import {
   EmptyAttendance,
   fetchSessionAttendance,
   openSessionToSubs,
+  publishSessionSubs,
   setAttendance,
   type Availability,
   type SessionAttendance,
@@ -225,6 +228,8 @@ export function LeagueDetail({
   const scrollToEditor = useRef(false);
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [resetInviteConfirm, setResetInviteConfirm] = useState(false);
+  const [subPrompt, setSubPrompt] = useState<{ sessionId: string; area: string } | null>(null);
   /** The league's name while an organizer is renaming it; null when not. */
   const [leagueNameDraft, setLeagueNameDraft] = useState<string | null>(null);
   /**
@@ -594,42 +599,81 @@ export function LeagueDetail({
   };
 
   const toggleSubs = async (session: LeagueSession) => {
+    if (session.subs_open === 0) {
+      setSubPrompt({ sessionId: session.id, area: session.sub_location_preview ?? '' });
+      return;
+    }
     setBusy(`subs-${session.id}`);
     try {
-      await openSessionToSubs(session.id, session.subs_open === 0);
+      await openSessionToSubs(session.id, false);
       await reloadSessions();
       await refreshSeating(session.id);
+      setSuccess('Substitute recruitment stopped.');
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not change that.');
+      setError(cause instanceof Error ? cause.message : 'Could not stop recruiting.');
     } finally {
       setBusy(null);
     }
   };
 
-  /**
-   * Hands the invite link to the platform's share sheet — the design's header
-   * action. Falls back to the clipboard where there is no share sheet worth the
-   * name, which is the browser: `navigator.share` exists on some of them and not
-   * others, and a copied link is never the wrong outcome here.
-   */
-  const shareInvite = async () => {
-    const url = inviteUrlFor(league);
+  const publishSubs = async (session: LeagueSession) => {
+    if (!canRun || subPrompt?.sessionId !== session.id || !subPrompt.area.trim()) return;
+    setBusy(`subs-${session.id}`);
     try {
-      if (Platform.OS === 'web') {
-        await copyInvite();
-        return;
-      }
+      const count = await publishSessionSubs(session.id, subPrompt.area);
+      await reloadSessions();
+      await refreshSeating(session.id);
+      setSubPrompt(null);
+      setSuccess(count > 0 ? 'Substitute openings published to Browse.' : 'No tables have open seats.');
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not publish substitute openings.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const shareInvite = async () => {
+    if (!canRun) return;
+    if (Platform.OS === 'web') {
+      await copyInvite();
+      return;
+    }
+    try {
+      const url = inviteUrlFor(await fetchLeagueInviteToken(league.id));
       await Share.share({ message: url, url });
-    } catch {
-      // A dismissed share sheet throws on some platforms. Nothing to report.
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not share the invite link.');
     }
   };
 
   const copyInvite = async () => {
-    await Clipboard.setStringAsync(inviteUrlFor(league));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (!canRun) return;
+    try {
+      await Clipboard.setStringAsync(inviteUrlFor(await fetchLeagueInviteToken(league.id)));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not copy the invite link.');
+    }
+  };
+
+  const resetInvite = async () => {
+    if (!canRun) return;
+    setBusy('invite');
+    try {
+      await resetLeagueInvite(league.id);
+      setResetInviteConfirm(false);
+      setCopied(false);
+      setSuccess('Invite link reset. The old link no longer works.');
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not reset the invite link.');
+    } finally {
+      setBusy(null);
+    }
   };
 
   const saveLeagueName = async () => {
@@ -1113,9 +1157,9 @@ export function LeagueDetail({
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton icon="chevronLeft" accessibilityLabel="All leagues" onPress={onBack} />
           <View style={{ flex: 1 }} />
-          {isViewer ? null : (
+          {canRun ? (
             <IconButton icon="share" accessibilityLabel="Share the invite link" onPress={shareInvite} />
-          )}
+          ) : null}
         </View>
 
         <TitleBlock
@@ -1708,18 +1752,45 @@ export function LeagueDetail({
                 ) : null}
 
                 {session.subs_open > 0 ? (
-                  <Pill
-                    label={`${session.subs_open} ${
-                      session.subs_open === 1 ? 'table' : 'tables'
-                    } open to subs`}
-                    tone="hosting"
-                  />
+                  <View style={{ gap: 6 }}>
+                    <Pill
+                      label={isArchived || isPast(session) ? 'Recruitment inactive' : session.subs_available > 0 ? 'Published to Browse' : 'Recruitment on · all seats filled'}
+                      tone="hosting"
+                    />
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {session.sub_location_preview
+                        ? `Public area: ${session.sub_location_preview}`
+                        : 'Public area not set. Stop and reopen recruiting to add one.'}
+                    </ThemedText>
+                  </View>
+                ) : null}
+
+                {canRun && subPrompt?.sessionId === session.id && !canceled && !isPast(session) ? (
+                  <InsetWell>
+                    <ThemedText type="defaultSemiBold">Publish substitute openings?</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Anyone signed in can see the date, time, general area and open seats. The exact venue and players stay private until they join.
+                    </ThemedText>
+                    <ThemedText type="label" themeColor="textSecondary">Town or neighborhood</ThemedText>
+                    <TextInput
+                      value={subPrompt.area}
+                      onChangeText={(area) => setSubPrompt({ sessionId: session.id, area })}
+                      placeholder="e.g. Geneva, IL"
+                      maxLength={80}
+                      placeholderTextColor={theme.placeholder}
+                      style={[styles.input, { color: theme.text, borderColor: theme.rule }]}
+                      accessibilityLabel="Public town or neighborhood"
+                    />
+                    <ThemedText type="small" themeColor="textSecondary">Do not enter a street address, private venue or player name.</ThemedText>
+                    <GradientButton label="Publish to Browse" size="md" busy={busy === `subs-${session.id}`} disabled={!subPrompt.area.trim()} onPress={() => publishSubs(session)} />
+                    <Button variant="plain" label="Cancel" onPress={() => setSubPrompt(null)} disabled={busy === `subs-${session.id}`} />
+                  </InsetWell>
                 ) : null}
 
                 {/* Everybody answers, including the organizer — they play too.
                     Going is the default and stays unmarked until it is chosen, so
                     the row does not claim an answer nobody gave. */}
-                {isPast(session) || canceled ? null : busy === `rsvp-${session.id}` ? (
+                {isPast(session) || canceled || isViewer ? null : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1792,11 +1863,12 @@ export function LeagueDetail({
                       {/* Offered once there is a drawn table with an empty chair.
                           Before the draw there is nothing to open, and the fix for
                           being short beforehand is simply to draw fewer tables. */}
-                      {drawn && !session.played ? (
+                      {drawn && (session.subs_open > 0 || (!session.played && !isPast(session))) ? (
                         <Button
                           variant="plain"
                           icon="users"
-                          label="Ask subs"
+                          label={session.subs_open > 0 ? "Stop recruiting" : "Ask subs"}
+                          busy={busy === `subs-${session.id}`}
                           active={session.subs_open > 0}
                           onPress={() => toggleSubs(session)}
                           style={{ flex: 1, paddingHorizontal: 0 }}
@@ -1995,52 +2067,32 @@ export function LeagueDetail({
         </ThemedView>
       ) : null}
 
-        {/* Invite and access together: the link that admits people and the switch
-            that decides whether they have to be handed one. */}
-        {isViewer ? null : <SectionHeader title="Invite & access" />}
-      {/* Invite link. Anyone with it can join, which is the whole mechanism —
-          there is no separate approval step, by design.
-
-          Hidden from a viewer. Everything else on this screen is something to
-          read, but this is a capability: the link admits whoever opens it, so
-          handing a Copy button to somebody with no standing in the league is
-          offering them a way to change it after all. Reading a league should not
-          come with the power to fill it. */}
-      {isViewer ? null : (
-      <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-        <ThemedText type="label" themeColor="textSecondary">
-          Invite link
-        </ThemedText>
-        {/* A field showing the link with a dark Copy button sitting inside it, so
-            the thing being copied and the way to copy it are one control. */}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            backgroundColor: designColors.bg,
-            borderRadius: 999,
-            paddingLeft: 14,
-            paddingRight: 4,
-            paddingVertical: 4,
-          }}>
-          <ThemedText type="small" numberOfLines={1} style={{ flex: 1 }}>
-            {inviteUrlFor(league)}
+        {!isViewer ? <SectionHeader title="Invite & access" /> : null}
+      {isOrganizer ? (
+        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+          <ThemedText type="label" themeColor="textSecondary">Invite link</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {isArchived
+              ? 'Invites are disabled while this league is archived.'
+              : 'Only organizers can copy the link. Anyone who receives a valid link can join, so share it with care.'}
           </ThemedText>
-          <Button
-            variant="dark"
-            label={copied ? 'Copied' : 'Copy link'}
-            disabled={isArchived}
-            onPress={copyInvite}
-          />
-        </View>
-        <ThemedText type="small" themeColor="textSecondary">
-          {isArchived
-            ? 'This link stops working while the league is archived. Unarchive it to let people join again.'
-            : 'Anyone who opens this link and signs in joins the league.'}
-        </ThemedText>
-      </ThemedView>
-      )}
+          <Button variant="dark" label={copied ? 'Copied' : 'Copy invite link'} disabled={!canRun} onPress={copyInvite} />
+          {canRun && resetInviteConfirm ? (
+            <InsetWell>
+              <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">Previously shared links will stop working. Existing league members are not affected.</ThemedText>
+              <Button variant="danger" label="Reset invite link" busy={busy === 'invite'} onPress={resetInvite} />
+              <Button variant="plain" label="Keep existing link" disabled={busy === 'invite'} onPress={() => setResetInviteConfirm(false)} />
+            </InsetWell>
+          ) : canRun ? (
+            <TextLink label="Reset invite link" onPress={() => setResetInviteConfirm(true)} />
+          ) : null}
+        </ThemedView>
+      ) : !isViewer ? (
+        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+          <ThemedText type="small" themeColor="textSecondary">Only league organizers can share invitation links. Ask an organizer if someone would like to join.</ThemedText>
+        </ThemedView>
+      ) : null}
 
       {/* Discoverability, organizers only. A member should not be able to publish
           a group they do not run. The database agrees — the update policy on
@@ -2057,8 +2109,8 @@ export function LeagueDetail({
               isArchived
                 ? 'Archived leagues are never listed, whichever way this is set. The setting is kept for when it is unarchived.'
                 : isPublic
-                  ? 'Listed in Browse for anyone signed in, until it is full.'
-                  : 'Invite-only. Only people with the link above can join.'
+                  ? 'Listed in Browse for anyone signed in, including the next meetup venue and address.'
+                  : 'Invite-only. Only people with a valid invitation link can join.'
             }
           />
 

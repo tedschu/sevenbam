@@ -116,3 +116,14 @@ export async function openSessionToSubs(sessionId: string, open: boolean): Promi
   if (error) throw error;
   return (data as number) ?? 0;
 }
+
+
+/** Publish only the organizer-provided general area, never the private venue. */
+export async function publishSessionSubs(sessionId: string, area: string): Promise<number> {
+  const { data, error } = await supabase.rpc('publish_session_subs', {
+    p_session_id: sessionId,
+    p_location_preview: area.trim(),
+  });
+  if (error) throw error;
+  return data ?? 0;
+}

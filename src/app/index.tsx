@@ -8,7 +8,7 @@ import { LeagueCard } from '@/components/league-card';
 import { MatchCard, initialsOf, matchDayKey, playersOf } from '@/components/match-card';
 import { MatchSheet } from '@/components/match-sheet';
 import { dayKey, MonthCalendar, type CalendarDot } from '@/components/kit/calendar';
-import { NeedsSubCard, NoOpenSeatsCard } from '@/components/kit/cards';
+import { CardHeading, NeedsSubCard, NoOpenSeatsCard } from '@/components/kit/cards';
 import { Button, GradientButton, IconButton, SegmentedControl, TextLink } from '@/components/kit/controls';
 import { ExtraFilters } from '@/components/kit/filters';
 import { Icon } from '@/components/kit/icons';
@@ -36,6 +36,10 @@ import {
 } from '@/lib/geo';
 import {
   fetchUpcomingMatches,
+  fetchSubstituteOpenings,
+  joinSubstituteOpening,
+  formatWhen,
+  type SubstituteOpening,
   formatTimeOfDay,
   isSeated,
   joinMatch,
@@ -205,6 +209,7 @@ export default function BrowseMatchesScreen() {
   const globalView = useGlobalView();
   const needsSetup = useNeedsProfileSetup();
   const [matches, setMatches] = useState<Match[]>([]);
+  const [substituteOpenings, setSubstituteOpenings] = useState<SubstituteOpening[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const [filters, setFilters] = useState<BrowseFilters>(() => defaultFilters(DefaultDistance));
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -279,7 +284,12 @@ export default function BrowseMatchesScreen() {
       }
 
       setUserId(user.id);
-      setMatches(await fetchUpcomingMatches(globalView));
+      const [upcoming, openings] = await Promise.all([
+        fetchUpcomingMatches(globalView),
+        globalView ? Promise.resolve([]) : fetchSubstituteOpenings(),
+      ]);
+      setMatches(upcoming);
+      setSubstituteOpenings(openings);
       // Never throws — a failed lookup just means no distance filtering and a
       // header that greets nobody in particular.
       setBearings(await fetchMyBearings(user.id));
@@ -343,7 +353,8 @@ export default function BrowseMatchesScreen() {
       matchId: string,
       action: (matchId: string, userId: string) => Promise<void>,
       /** Joining, as opposed to leaving — the two share this function. */
-      isJoin = false
+      isJoin = false,
+      openMyMatches = false
     ) => {
       if (!userId) return;
 
@@ -352,6 +363,7 @@ export default function BrowseMatchesScreen() {
         await action(matchId, userId);
         await load();
         if (isJoin) await maybePromptHomeScreen();
+        if (openMyMatches) router.navigate('/matches');
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'That did not work. Try again.');
       } finally {
@@ -415,12 +427,24 @@ export default function BrowseMatchesScreen() {
   const hasOrigin = bearings.home !== null || (usingDeviceLocation && here !== null);
 
   const visible = matches.filter((match) => keep(match, filters, origin));
+  // Private venues cannot be used for precise distance filtering before joining.
+  // As with typed venues that have no coordinates, keep these openings visible.
+  const visibleOpenings = substituteOpenings.filter((opening) => {
+    if (filters.suppliesOnly && !opening.supplies_provided) return false;
+    const at = new Date(opening.date_time);
+    if (filters.days.length > 0 && !filters.days.includes(at.getDay() as DayIndex)) return false;
+    if (filters.times.length > 0 && !filters.times.includes(timeOfDayOf(at))) return false;
+    return true;
+  });
   const visibleLeagues = leagues.filter((league) => keepLeague(league, filters, origin));
 
   // Soonest first: the whole point of the section is the table you could still
   // get to.
+  // Global view is for support, not an invitation into unpublished league tables.
+  const canBrowseJoin = (match: Match) => !(globalView && match.league_id && !isMember(match, userId ?? ''));
+  const wantsPlayer = (match: Match) => canBrowseJoin(match) && needsAPlayer(match, userId ?? '');
   const needsYou = visible
-    .filter((match) => needsAPlayer(match, userId ?? ''))
+    .filter(wantsPlayer)
     .sort((a, b) => a.date_time.localeCompare(b.date_time));
   /**
    * Everything else that is on — full tables, and the ones this member is already
@@ -432,13 +456,14 @@ export default function BrowseMatchesScreen() {
    * simply vanish from the screen.
    */
   const alsoOn = visible
-    .filter((match) => !needsAPlayer(match, userId ?? ''))
+    .filter((match) => !wantsPlayer(match))
     .sort((a, b) => a.date_time.localeCompare(b.date_time));
 
   // Distinguishes "nothing on at all" from "your filters hid everything", which
   // want different words and different fixes.
   const hiddenByFilters =
-    matches.length - visible.length + (leagues.length - visibleLeagues.length);
+    matches.length - visible.length + (leagues.length - visibleLeagues.length)
+    + (substituteOpenings.length - visibleOpenings.length);
   const extras = activeExtraCount(filters);
 
   /** The next distance out, for the empty state's "Widen to" button. */
@@ -464,13 +489,15 @@ export default function BrowseMatchesScreen() {
             onPress={() => sendToCalendar(match)}
           />
         ) : null}
-        <SeatButton
-          match={match}
-          userId={userId ?? ''}
-          busy={busyMatchId === match.id}
-          onJoin={() => changeSeat(match.id, joinMatch, true)}
-          onLeave={() => changeSeat(match.id, leaveMatch)}
-        />
+        {canBrowseJoin(match) ? (
+          <SeatButton
+            match={match}
+            userId={userId ?? ''}
+            busy={busyMatchId === match.id}
+            onJoin={() => changeSeat(match.id, joinMatch, true)}
+            onLeave={() => changeSeat(match.id, leaveMatch)}
+          />
+        ) : null}
       </>
     );
   };
@@ -495,7 +522,7 @@ export default function BrowseMatchesScreen() {
         onEdit={match.session_id ? undefined : () => setEditingMatchId(match.id)}
         action={matchAction(match)}
         detailAction={
-          hasSeatControl(match, userId ?? '') ? (
+          canBrowseJoin(match) && hasSeatControl(match, userId ?? '') ? (
             <SeatButton
               match={match}
               userId={userId ?? ''}
@@ -521,11 +548,43 @@ export default function BrowseMatchesScreen() {
   // Not memoized: `visible` is itself a fresh array every render (it's a plain
   // `.filter()` above, not its own memo), so a dependency on it would never
   // actually skip work — this is exactly as cheap either way.
+  const openingRow = (opening: SubstituteOpening) => (
+    <Card key={opening.match_id} padding={18} gap={14}>
+      <CardHeading
+        size="lg"
+        date={new Date(opening.date_time)}
+        timeZone={opening.time_zone}
+        edgeColor={colors.link}
+        title={opening.location_preview || 'Location shared after joining'}
+        meta={formatWhen(opening.date_time)}
+        pills={[{ label: 'Needs a sub', tone: 'sub' }]}
+      />
+      <Text style={[text.meta, { color: colors.inkMuted }]}>
+        {opening.seats_left} {opening.seats_left === 1 ? 'seat' : 'seats'} available · League substitute
+      </Text>
+      <Text style={[text.meta, { color: colors.inkMuted }]}>
+        Exact venue and players are shared after joining. Distance is not shown for private venues.
+      </Text>
+      <GradientButton
+        label="Take the open seat"
+        busy={busyMatchId === opening.match_id}
+        onPress={() => changeSeat(opening.match_id, joinSubstituteOpening, true, true)}
+      />
+    </Card>
+  );
   const dotsByDay: Record<string, CalendarDot[]> = {};
   for (const match of visible) {
     const key = matchDayKey(match);
     (dotsByDay[key] ??= []).push({ color: leagueEdge(match.league?.color) });
   }
+
+  for (const opening of visibleOpenings) {
+    const key = dayKey(new Date(opening.date_time));
+    (dotsByDay[key] ??= []).push({ color: colors.link });
+  }
+  const selectedDayOpenings = selectedDay
+    ? visibleOpenings.filter((opening) => dayKey(new Date(opening.date_time)) === dayKey(selectedDay))
+    : [];
 
   const selectedDayMatches = selectedDay
     ? visible
@@ -560,9 +619,9 @@ export default function BrowseMatchesScreen() {
           eyebrow={greeting(bearings.name)}
           title="Find a table"
           subtitle={
-            needsYou.length + alsoOn.length > 0
-              ? `${needsYou.length + alsoOn.length} ${
-                  needsYou.length + alsoOn.length === 1 ? 'game' : 'games'
+            needsYou.length + alsoOn.length + visibleOpenings.length > 0
+              ? `${needsYou.length + alsoOn.length + visibleOpenings.length} ${
+                  needsYou.length + alsoOn.length + visibleOpenings.length === 1 ? 'game' : 'games'
                 } coming up${bearings.town ? ` near ${bearings.town}` : ''}`
               : undefined
           }
@@ -686,10 +745,13 @@ export default function BrowseMatchesScreen() {
                     })
                   : 'Pick a day'
               }
-              count={selectedDayMatches.length || undefined}
+              count={(selectedDayMatches.length + selectedDayOpenings.length) || undefined}
             />
-            {selectedDayMatches.length > 0 ? (
-              selectedDayMatches.map((match) => matchRow(match))
+            {selectedDayMatches.length + selectedDayOpenings.length > 0 ? (
+              <>
+                {selectedDayOpenings.map(openingRow)}
+                {selectedDayMatches.map(matchRow)}
+              </>
             ) : (
               <Text style={[text.meta, { color: colors.inkMuted, textAlign: 'center' }]}>
                 {selectedDay ? 'No games that day.' : 'Tap a day to see what’s on.'}
@@ -714,9 +776,10 @@ export default function BrowseMatchesScreen() {
           </>
         ) : (
           <>
-            {needsYou.length > 0 ? (
+            {needsYou.length + visibleOpenings.length > 0 ? (
               <>
-                <SectionHeader title="Needs you" count={needsYou.length} />
+                <SectionHeader title="Needs you" count={needsYou.length + visibleOpenings.length} />
+                {visibleOpenings.map(openingRow)}
                 {needsYou.map((match) => (
                   <NeedsSubCard
                     key={match.id}
@@ -771,7 +834,7 @@ export default function BrowseMatchesScreen() {
             {alsoOn.length > 0 ? (
               <>
                 <SectionHeader
-                  title={needsYou.length > 0 ? 'Also on' : 'Meanwhile'}
+                  title={needsYou.length + visibleOpenings.length > 0 ? 'Also on' : 'Meanwhile'}
                   count={alsoOn.length}
                 />
                 {alsoOn.map((match) => matchRow(match))}

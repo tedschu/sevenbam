@@ -135,7 +135,7 @@ export function MatchDetailSheet({
    * would come back empty.
    */
   const [contact, setContact] = useState<Contact | null>(null);
-  const entitled = isHost || isSeated(match, userId);
+  const entitled = isHost || isSeated(match, userId) || canEditMeetup;
 
   useEffect(() => {
     if (!visible || !entitled) return;
@@ -229,7 +229,7 @@ export function MatchDetailSheet({
           Hidden while the host is alone: pressing it would only report that nobody
           has joined, which the roster above already says in rings.
         */}
-        {isHost && taken > 1 ? (
+        {(match.session_id ? canEditMeetup : isHost) && taken > 1 ? (
           <View style={{ marginTop: 14 }}>
             <EmailGroupButton
               label="Email players"
@@ -258,9 +258,11 @@ export function MatchDetailSheet({
           fetched copy is still in hand. Clearing in the effect body would be a
           synchronous setState, which cascades a render. */}
       {entitled && contact && (contact.email || contact.phone) ? (
-        <SheetSection title={isHost ? 'What players see' : 'Reach the host'}>
+        <SheetSection title={match.session_id ? 'Reach the organizer' : isHost ? 'What players see' : 'Reach the host'}>
           <Text style={[text.meta, { color: colors.inkMuted }]}>
-            {isHost
+            {match.session_id
+              ? `${contact.name ?? 'The organizer'} is your contact for this meetup.`
+              : isHost
               ? 'Everyone seated at this match can see these, so they can reach you.'
               : `${contact.name ?? 'The host'} is running this match.`}
           </Text>
