@@ -144,6 +144,13 @@ export async function fetchLeagueMemberEmails(leagueId: string): Promise<Recipie
   return (data as Recipient[]) ?? [];
 }
 
+/** Organizer-only recipients, including seated substitutes outside the league. */
+export async function fetchMeetupRecipientEmails(sessionId: string): Promise<Recipient[]> {
+  const { data, error } = await supabase.rpc('meetup_recipient_contacts', { p_session_id: sessionId });
+  if (error) throw error;
+  return data ?? [];
+}
+
 /**
  * Roughly where mail clients start truncating a `mailto:` URL.
  *

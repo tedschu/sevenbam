@@ -129,6 +129,7 @@ export type Database = {
       }
       league_sessions: {
         Row: {
+          canceled_at: string | null
           created_at: string
           date_time: string
           id: string
@@ -141,6 +142,7 @@ export type Database = {
           time_zone: string | null
         }
         Insert: {
+          canceled_at?: string | null
           created_at?: string
           date_time: string
           id?: string
@@ -153,6 +155,7 @@ export type Database = {
           time_zone?: string | null
         }
         Update: {
+          canceled_at?: string | null
           created_at?: string
           date_time?: string
           id?: string
@@ -824,6 +827,7 @@ export type Database = {
         Returns: undefined
       }
       assert_leagues_have_a_successor: { Args: never; Returns: undefined }
+      cancel_league_session: { Args: { p_session_id: string }; Returns: number }
       delete_league: { Args: { p_league_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       drain_notification_outbox: { Args: never; Returns: undefined }
@@ -879,6 +883,7 @@ export type Database = {
           name: string
         }[]
       }
+      meetup_recipient_contacts: { Args: { p_session_id: string }; Returns: { email: string; name: string }[] }
       match_seat_limit: { Args: never; Returns: number }
       new_invite_token: { Args: never; Returns: string }
       notifiable_pickup_match: { Args: { p_match: string }; Returns: boolean }
@@ -904,6 +909,7 @@ export type Database = {
           seats_left: number
         }[]
       }
+      remove_empty_league_session: { Args: { p_session_id: string }; Returns: undefined }
       set_session_attendance: {
         Args: { p_session_id: string; p_status: string }
         Returns: number

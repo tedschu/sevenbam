@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
@@ -184,6 +184,7 @@ function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void 
 
 export default function LeaguesScreen() {
   const globalView = useGlobalView();
+  const { editLeague, editMeetup } = useLocalSearchParams<{ editLeague?: string; editMeetup?: string }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
@@ -192,6 +193,7 @@ export default function LeaguesScreen() {
   });
   const [userId, setUserId] = useState<string | null>(null);
   const [openLeagueId, setOpenLeagueId] = useState<string | null>(null);
+  const [requestedMeetup, setRequestedMeetup] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -234,6 +236,18 @@ export default function LeaguesScreen() {
     }, [load])
   );
 
+  // Both id parameters identify the exact meetup, even in a different season.
+  // Clear the URL request once captured so returning to this tab won't reopen it.
+  useFocusEffect(useCallback(() => {
+    if (typeof editLeague === 'string' && editLeague && typeof editMeetup === 'string' && editMeetup) {
+      setOpenLeagueId(editLeague);
+      setRequestedMeetup(editMeetup);
+      router.setParams({ editLeague: '', editMeetup: '' });
+    }
+  }, [editLeague, editMeetup]));
+
+  const handleMeetupRequest = useCallback(() => setRequestedMeetup(null), []);
+
   const create = async (
     name: string,
     color: LeagueColor,
@@ -268,9 +282,12 @@ export default function LeaguesScreen() {
   if (openLeague && userId) {
     return (
       <LeagueDetail
+        key={openLeague.id}
         league={openLeague}
         userId={userId}
-        onBack={() => setOpenLeagueId(null)}
+        requestedMeetup={requestedMeetup}
+        onMeetupRequestHandled={handleMeetupRequest}
+        onBack={() => { setRequestedMeetup(null); setOpenLeagueId(null); }}
         onChanged={load}
       />
     );
@@ -301,14 +318,14 @@ export default function LeaguesScreen() {
       {isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
       {live.map((league) => (
-        <LeagueRow key={league.id} league={league} onPress={() => setOpenLeagueId(league.id)} />
+        <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
       ))}
 
       {archived.length > 0 ? (
         <>
           <SectionHeader title="Archived" />
           {archived.map((league) => (
-            <LeagueRow key={league.id} league={league} onPress={() => setOpenLeagueId(league.id)} />
+            <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
           ))}
         </>
       ) : null}

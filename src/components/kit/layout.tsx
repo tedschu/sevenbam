@@ -43,6 +43,7 @@ export function ScreenScaffold({
   ribbonStyle,
   animateRibbon = false,
   refreshControl,
+  scrollRef,
   children,
 }: {
   ribbon?: RibbonVariant;
@@ -50,12 +51,14 @@ export function ScreenScaffold({
   animateRibbon?: boolean;
   /** Pull to refresh, for the screens that reload their own data. */
   refreshControl?: React.ReactElement<RefreshControlProps>;
+  scrollRef?: React.Ref<ScrollView>;
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={{ flex: 1, backgroundColor: colors.bg }}
       contentInsetAdjustmentBehavior="never"
       refreshControl={refreshControl}>

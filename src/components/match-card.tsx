@@ -168,6 +168,7 @@ export function MatchCard({
   distance,
   now,
   onEdit,
+  onEditMeetup,
   detailAction,
   calendarSent,
   onAddToCalendar,
@@ -196,6 +197,7 @@ export function MatchCard({
    * the detail sheet shows the control only to the host.
    */
   onEdit?: () => void;
+  onEditMeetup?: () => void;
   /**
    * A control to repeat inside the detail sheet — Browse's Join, so reading a
    * match through to the end does not mean closing it to act.
@@ -222,6 +224,11 @@ export function MatchCard({
   const requestEdit = () => {
     setShowDetail(false);
     requestAnimationFrame(() => onEdit?.());
+  };
+
+  const requestMeetupEdit = () => {
+    setShowDetail(false);
+    requestAnimationFrame(() => onEditMeetup?.());
   };
 
   return (
@@ -284,6 +291,7 @@ export function MatchCard({
           visible
           onClose={() => setShowDetail(false)}
           onEdit={onEdit ? requestEdit : undefined}
+          onEditMeetup={onEditMeetup ? requestMeetupEdit : undefined}
           action={detailAction}
           calendarSent={calendarSent}
           onAddToCalendar={onAddToCalendar}

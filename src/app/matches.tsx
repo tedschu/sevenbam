@@ -37,6 +37,7 @@ import {
   type Match,
 } from '@/lib/matches';
 import { supabase } from '@/lib/supabase';
+import { fetchMyLeagues } from '@/lib/leagues';
 
 const AppMark = require('@/assets/images/app-mark.png');
 
@@ -85,6 +86,7 @@ function MatchActions({
   onRsvp,
   onAddToCalendar,
   onEdit,
+  onEditMeetup,
   onEnterScores,
   onLeave,
 }: {
@@ -99,6 +101,7 @@ function MatchActions({
   onRsvp: (status: Availability) => void;
   onAddToCalendar: () => void;
   onEdit: () => void;
+  onEditMeetup?: () => void;
   onEnterScores: () => void;
   onLeave: () => void;
 }) {
@@ -139,8 +142,12 @@ function MatchActions({
           it to a date that has not happened yet. Hiding this once the clock passed
           would leave rescheduling impossible and cancel-and-recreate the only way
           out. */}
-      {isHost && !isClosed ? (
+      {isHost && !isClosed && !match.session_id ? (
         <IconButton icon="pencil" accessibilityLabel="Edit match" onPress={onEdit} />
+      ) : null}
+
+      {!isClosed && onEditMeetup ? (
+        <Button variant="dark" icon="pencil" label="Edit meetup" onPress={onEditMeetup} />
       ) : null}
 
       {/* Outline while the card is still missing, soft once it is recorded — the
@@ -228,6 +235,7 @@ export default function MatchesScreen() {
   const globalView = useGlobalView();
   const needsSetup = useNeedsProfileSetup();
   const [matches, setMatches] = useState<Match[]>([]);
+  const [organizedLeagueIds, setOrganizedLeagueIds] = useState<string[]>([]);
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
     name: null,
     avatarUrl: null,
@@ -273,7 +281,11 @@ export default function MatchesScreen() {
       setUserId(user.id);
       // Never throws; a header that cannot be personalised is not a failure.
       setMe(await fetchMyBearings(user.id));
-      const mine = await fetchMyMatches(user.id, globalView);
+      const [mine, memberLeagues] = await Promise.all([
+        fetchMyMatches(user.id, globalView),
+        fetchMyLeagues(user.id).catch(() => []),
+      ]);
+      setOrganizedLeagueIds(memberLeagues.filter((league) => league.role === 'organizer' && !league.archived_at).map((league) => league.id));
       setMatches(mine);
       setCalendarSent(await loadCalendarSent(user.id));
       setLoadedAt(Date.now());
@@ -405,6 +417,11 @@ export default function MatchesScreen() {
   const mixed =
     matches.some((m) => m.league_id === null) && matches.some((m) => m.league_id !== null);
 
+  const editMeetupFor = (item: Match) =>
+    item.session_id && item.league_id && organizedLeagueIds.includes(item.league_id)
+      ? () => router.navigate({ pathname: '/leagues', params: { editLeague: item.league_id!, editMeetup: item.session_id! } })
+      : undefined;
+
   const rowFor = (item: Match) => (
     <MatchCard
       key={item.id}
@@ -413,7 +430,8 @@ export default function MatchesScreen() {
       now={hasFinished(item, loadedAt) ? undefined : loadedAt}
       // Tapping the card opens its details, and the host can go straight from
       // there into the same sheet this row's pencil opens.
-      onEdit={() => setEditingMatchId(item.id)}
+      onEdit={item.session_id ? undefined : () => setEditingMatchId(item.id)}
+      onEditMeetup={editMeetupFor(item)}
       // The same offer the row makes, repeated on this member's own roster row
       // inside the sheet — and hidden past the date on the same reasoning as the
       // row's: nobody diaries last Tuesday.
@@ -430,6 +448,7 @@ export default function MatchesScreen() {
           onRsvp={(status) => rsvp(item, status)}
           onAddToCalendar={() => sendToCalendar(item)}
           onEdit={() => setEditingMatchId(item.id)}
+          onEditMeetup={editMeetupFor(item)}
           onEnterScores={() => setScoringMatchId(item.id)}
           onLeave={() => giveUpSeat(item)}
         />

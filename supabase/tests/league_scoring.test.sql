@@ -164,6 +164,7 @@ begin
   from public.match_players mp
   join public.matches m on m.id = mp.match_id
   where mp.match_id = v_table and mp.player_id <> m.host_id
+    and mp.player_id <> pg_temp.organizer_of(v_session)
   limit 1;
 
   perform pg_temp.act_as(v_member);
@@ -311,14 +312,16 @@ declare
   v_member uuid;
 begin
   perform pg_temp.drawn(v_session);
-  select t into v_first from pg_temp.tables_of(v_session) t limit 1;
-  select t into v_second from pg_temp.tables_of(v_session) t offset 1 limit 1;
+  select id into v_first from public.matches
+    where session_id = v_session and host_id <> pg_temp.organizer_of(v_session) limit 1;
+  select id into v_second from public.matches where session_id = v_session and id <> v_first;
   select host_id into v_host from public.matches where id = v_first;
 
   select mp.player_id into v_member
   from public.match_players mp
   join public.matches m on m.id = mp.match_id
   where mp.match_id = v_second and mp.player_id <> m.host_id
+    and mp.player_id <> pg_temp.organizer_of(v_session)
   limit 1;
 
   perform pg_temp.act_as(v_member);
