@@ -74,6 +74,7 @@ import {
   fetchLeagueInviteToken,
   resetLeagueInvite,
   leaveLeague,
+  removeLeagueMember,
   acknowledgeRoleChange,
   setLeagueArchived,
   updateLeagueMember,
@@ -251,6 +252,9 @@ export function LeagueDetail({
   const scrollRef = useRef<ScrollView>(null);
   const scrollToEditor = useRef(false);
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
+  const [removeMember, setRemoveMember] = useState<LeagueMember | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [resetInviteConfirm, setResetInviteConfirm] = useState(false);
   const [drawPrompt, setDrawPrompt] = useState<string | null>(null);
@@ -723,7 +727,7 @@ export function LeagueDetail({
    * starts as "Season N", which is what every season used to be called, so saving
    * without typing anything gives the old behaviour.
    */
-  const firstSeason = { id: null, name: 'Season 1', count_substitutes: true };
+  const firstSeason = { id: null, name: 'Season 1', count_substitutes: false };
   const saveSeason = async (draft: NonNullable<typeof seasonDraft>) => {
     const name = draft.name.trim();
     const { count_substitutes } = draft;
@@ -762,6 +766,7 @@ export function LeagueDetail({
    * calendar arithmetic, with no clock of its own.
    */
   const plan = expandDates(sessionDate, sessionUntil, sessionRepeat);
+  const clearScheduleError = () => setError(previous => previous?.startsWith('Give the ') ? null : previous);
 
   const addSession = async () => {
     if (!seasonId) return;
@@ -1077,6 +1082,26 @@ export function LeagueDetail({
     }
   };
 
+  const confirmMemberRemoval = async () => {
+    if (!canRun || !removeMember) return;
+    setBusy(`role-${removeMember.profile_id}`);
+    setMemberError(null);
+    setMemberSuccess(null);
+    try {
+      const released = await removeLeagueMember(league.id, removeMember.profile_id);
+      setMemberSuccess(`${removeMember.profile?.name ?? 'Member'} removed.${released ? ` ${released} upcoming ${released === 1 ? 'seat released' : 'seats released'}.` : ''}`);
+      setRemoveMember(null);
+      await Promise.all([load(), reloadSessions()]);
+      setOpenSeating(null);
+      setPlacing(null);
+      onChanged();
+    } catch (cause) {
+      setMemberError(cause instanceof Error ? cause.message : 'Could not remove this member.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const leave = async () => {
     setBusy('leave');
     try {
@@ -1327,7 +1352,7 @@ export function LeagueDetail({
           <Card gap={12}>
             <Text style={[designText.bodyStrong, { color: designColors.ink }]}>Start your first season</Text>
             <Text style={[designText.body, { color: designColors.inkMuted }]}>
-              Season 1 includes substitute scores in the standings. You can change this later.
+              Season 1 excludes substitute scores from the standings. You can change this later.
             </Text>
             <GradientButton label="Create Season 1" busy={busy === 'season'} onPress={() => saveSeason(firstSeason)} />
             <Button variant="soft" label="Customize season" disabled={busy === 'season'} onPress={() => setSeasonDraft(firstSeason)} />
@@ -1349,7 +1374,7 @@ export function LeagueDetail({
               <TextLink
                 icon="plus"
                 label="New season"
-                onPress={() => setSeasonDraft({ id: null, count_substitutes: true, name: `Season ${seasons.length + 1}` })}
+                onPress={() => setSeasonDraft({ id: null, count_substitutes: false, name: `Season ${seasons.length + 1}` })}
               />
             ) : null}
           </View>
@@ -1482,14 +1507,14 @@ export function LeagueDetail({
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TextInput
                   value={sessionDate}
-                  onChangeText={setSessionDate}
+                  onChangeText={value => { setSessionDate(value); clearScheduleError(); }}
                   placeholder="2026-09-05"
                   placeholderTextColor={designColors.placeholder}
                   style={[formFieldInput, { flex: 1 }]}
                 />
                 <TextInput
                   value={sessionTime}
-                  onChangeText={setSessionTime}
+                  onChangeText={value => { setSessionTime(value); clearScheduleError(); }}
                   placeholder="7:00 pm"
                   placeholderTextColor={designColors.placeholder}
                   autoCapitalize="none"
@@ -1510,7 +1535,7 @@ export function LeagueDetail({
                       key={option.value}
                       label={option.label}
                       selected={option.value === sessionRepeat}
-                      onPress={() => setSessionRepeat(option.value)}
+                      onPress={() => { setSessionRepeat(option.value); clearScheduleError(); }}
                     />
                   ))}
                 </View>
@@ -1521,7 +1546,7 @@ export function LeagueDetail({
                   <Text style={formFieldLabel}>REPEAT UNTIL</Text>
                   <TextInput
                     value={sessionUntil}
-                    onChangeText={setSessionUntil}
+                    onChangeText={value => { setSessionUntil(value); clearScheduleError(); }}
                     placeholder="2026-12-19"
                     placeholderTextColor={designColors.placeholder}
                     style={formFieldInput}
@@ -1564,12 +1589,14 @@ export function LeagueDetail({
                 value={sessionVenue}
                 onChangeText={(next) => {
                   setSessionVenue(next);
+                  clearScheduleError();
                   setSessionDetail(null);
                   setSessionAt(null);
                   setSessionZone(null);
                 }}
                 onSelectPlace={(suggestion) => {
                   setSessionVenue(suggestion.mainText);
+                  clearScheduleError();
                   setSessionDetail(suggestion.secondaryText);
                   setSessionAt(null);
                   setSessionZone(null);
@@ -1678,6 +1705,16 @@ export function LeagueDetail({
                     .join(' · ')}
                   leagueColor={tint}
                 />
+
+                {isOrganizer && attendance[session.id] && !canceled && !isPast(session) && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {here(session).confirmed} confirmed · {here(session).no_answer} assumed attending
+                  </ThemedText>
+                )}
+
+                {canRun && !drawn && !canceled && attendance[session.id]?.going === 0 && (
+                  <ThemedText type="small" themeColor="textSecondary">No players are going yet. Add regular players or wait for a change in attendance before drawing.</ThemedText>
+                )}
 
                 {drawPrompt === session.id && canRun && !session.played && !canceled && placing !== session.id && (
                   <DrawOptions session={session} going={attendance[session.id]?.going}
@@ -1890,6 +1927,9 @@ export function LeagueDetail({
                   </InsetWell>
                 ) : null}
 
+                {!isPast(session) && !canceled && !isViewer && here(session).isRegular && !subSeated && here(session).mine === null && (
+                  <ThemedText type="small" themeColor="textSecondary">You are assumed to be going unless you indicate otherwise.</ThemedText>
+                )}
                 {isPast(session) || canceled || isViewer || !here(session).isRegular || subSeated ? null
                   : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
@@ -1962,7 +2002,7 @@ export function LeagueDetail({
                           variant="draw"
                           icon="shuffle"
                           label={drawLabel}
-                          disabled={placing === session.id || drawPrompt === session.id}
+                          disabled={placing === session.id || drawPrompt === session.id || (!drawn && !attendance[session.id]?.going)}
                           onPress={() => showDraw(session)}
                           style={{ flex: 1, paddingHorizontal: 0 }}
                         />
@@ -2049,6 +2089,8 @@ export function LeagueDetail({
             off both playing roles.
           </ThemedText>
         ) : null}
+        {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
+        {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
@@ -2107,6 +2149,19 @@ export function LeagueDetail({
                     disabled={!!busy || (!theyOrganize && !member.is_regular)}
                     onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
                   />
+                  {!theyOrganize && !isYou && (
+                    removeMember?.profile_id === member.profile_id ? (
+                      <InsetWell style={{ gap: 8 }}>
+                        <ThemedText type="defaultSemiBold">Remove {member.profile?.name ?? 'this member'}?</ThemedText>
+                        <ThemedText type="small">Their upcoming league seats will be released. Past matches and scores stay in history. They can rejoin with a valid invitation or through a public league listing.</ThemedText>
+                        <Button label="Confirm removal" variant="danger" busy={saving} disabled={!!busy && !saving} onPress={confirmMemberRemoval} />
+                        <Button label="Keep member" variant="plain" disabled={!!busy} onPress={() => { setRemoveMember(null); setMemberError(null); }} />
+                      </InsetWell>
+                    ) : <TextLink label="Remove member" color={designColors.danger} onPress={() => {
+                      if (busy) return;
+                      setRemoveMember(member); setMemberError(null); setMemberSuccess(null);
+                    }} />
+                  )}
                 </>
               ) : null}
             </View>

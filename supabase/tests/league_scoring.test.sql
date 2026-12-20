@@ -64,7 +64,7 @@ begin
     values (v_league, v_profile, 'member');
   end loop;
 
-  insert into public.seasons (league_id, name) values (v_league, 'Season 1')
+  insert into public.seasons (league_id, name, count_substitutes) values (v_league, 'Season 1', true)
   returning id into v_season;
 
   insert into public.league_sessions (season_id, sequence, date_time, location)

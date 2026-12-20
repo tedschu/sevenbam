@@ -198,10 +198,11 @@ export default function LeaguesScreen() {
   const { updates, refresh } = usePoolUpdates();
   const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
-  const { editLeague, editMeetup, poolSession } = useLocalSearchParams<{
+  const { editLeague, editMeetup, poolSession, joinedLeague } = useLocalSearchParams<{
     editLeague?: string;
     editMeetup?: string;
     poolSession?: string;
+    joinedLeague?: string;
   }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
@@ -285,6 +286,16 @@ export default function LeaguesScreen() {
       router.setParams({ editLeague: '', editMeetup: '' });
     }
   }, [editLeague, editMeetup]));
+
+  useFocusEffect(useCallback(() => {
+    if (!joinedLeague || typeof joinedLeague !== 'string') return;
+    setPoolTarget(null);
+    setRequestedMeetup(null);
+    setIsCreating(false);
+    setOpenLeagueId(joinedLeague);
+    router.setParams({ joinedLeague: '' });
+    void load();
+  }, [joinedLeague, load]));
 
   const handleMeetupRequest = useCallback(() => setRequestedMeetup(null), []);
 

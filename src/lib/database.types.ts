@@ -874,6 +874,11 @@ export type Database = {
       }
     }
     Functions: {
+      preview_league_invite: { Args: { p_token: string }; Returns: string }
+      remove_league_member: {
+        Args: { p_league_id: string; p_profile_id: string }
+        Returns: number
+      }
       acknowledge_league_role_change: {
         Args: { p_league: string }
         Returns: undefined
