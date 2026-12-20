@@ -91,6 +91,13 @@ begin
     if sqlerrm <> 'Only regular players can confirm attendance.' then raise; end if;
   end;
 
+  begin
+    perform public.set_session_attendance(f.meetup, 'out');
+    raise exception 'Unseated pool member created a dropout';
+  exception when raise_exception then
+    if sqlerrm not like 'Only regular players or seated substitutes%' then raise; end if;
+  end;
+
   perform pg_temp.act_as(f.org);
   begin
     update public.league_members set is_regular = false where league_id = f.league and profile_id = f.player;

@@ -90,6 +90,7 @@ export type Season = {
 };
 
 export type LeagueSession = {
+  pool?: import('./substitute-pool').PoolBoard | null;
   id: string;
   sequence: number;
   date_time: string;

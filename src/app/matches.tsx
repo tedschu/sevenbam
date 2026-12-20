@@ -106,6 +106,8 @@ function MatchActions({
   onLeave: () => void;
 }) {
   const isHost = match.host_id === userId;
+  // A regular can opt out and later claim a substitute seat.
+  const substituteSeat = (going === null || going === 'out') && isSeated(match, userId);
   const scored = match.players.some((player) => player.score !== null);
   /**
    * Two different questions, which the old code answered with one variable.
@@ -164,15 +166,15 @@ function MatchActions({
           "leaving" — leaving a table you were dealt into sounds like leaving the
           league, and it writes the same attendance record the league screen does.
           One concept in two places, so the two can never disagree. */}
-      {match.session_id && going && !isPast && !isClosed ? (
+      {match.session_id && substituteSeat && !isPast && !isClosed ? (
+        <Button variant="plain" label="Release my seat" busy={leaving} onPress={() => onRsvp('out')} />
+      ) : match.session_id && going && !isPast && !isClosed ? (
         <RsvpButtons
           going={going}
           busy={leaving}
           onGoing={() => onRsvp('in')}
           onAway={() => onRsvp('out')}
         />
-      ) : match.session_id && going === null && isSeated(match, userId) && !isPast && !isClosed ? (
-        <LeaveButton busy={leaving} onPress={() => onRsvp('out')} />
       ) : canLeave(match, userId, now) ? (
         <LeaveButton busy={leaving} onPress={onLeave} />
       ) : null}
@@ -462,7 +464,6 @@ export default function MatchesScreen() {
   return (
     <>
       <ScreenScaffold
-        ribbon="compact"
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}>
         <ScreenHeader
           logo={AppMark}

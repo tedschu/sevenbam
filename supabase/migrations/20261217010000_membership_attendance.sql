@@ -194,7 +194,7 @@ begin
     raise exception 'Sign in first.';
   end if;
 
-  if p_status not in ('in', 'out') then
+  if p_status is null or p_status not in ('in', 'out') then
     raise exception 'Attendance must be in or out.';
   end if;
 
@@ -218,11 +218,19 @@ begin
 
   -- A seated substitute can still give up a chair. An explicit "in"
   -- cannot turn a substitute or organizer into a regular player.
-  if p_status = 'in' and not exists (
+  if not exists (
     select 1 from public.league_members
     where league_id = v_league and profile_id = v_caller and is_regular
   ) then
-    raise exception 'Only regular players can confirm attendance.';
+    if p_status = 'in' then
+      raise exception 'Only regular players can confirm attendance.';
+    end if;
+    if not exists (
+      select from public.matches m join public.match_players mp on mp.match_id=m.id
+      where m.session_id=p_session_id and mp.player_id=v_caller and m.status in ('open','full')
+    ) then
+      raise exception 'Only regular players or seated substitutes can drop out.';
+    end if;
   end if;
 
   insert into public.session_attendance (session_id, profile_id, status, updated_at)
