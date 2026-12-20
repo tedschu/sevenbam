@@ -20,6 +20,8 @@ export type SessionAttendance = {
   /** Regular players who have not opted out. */
   going: number;
   not_going: number;
+  confirmed: number;
+  no_answer: number;
   /** What a draw would produce right now. */
   expected_tables: number;
 };
@@ -30,6 +32,8 @@ export const EmptyAttendance: SessionAttendance = {
   roster: 0,
   going: 0,
   not_going: 0,
+  confirmed: 0,
+  no_answer: 0,
   expected_tables: 0,
 };
 
@@ -50,7 +54,7 @@ export async function fetchSessionAttendance(
   const [summary, mine] = await Promise.all([
     supabase
       .from('session_attendance_summary')
-      .select('session_id, is_regular, roster, going, not_going, expected_tables')
+      .select('session_id, is_regular, roster, going, not_going, expected_tables, confirmed, no_answer')
       .in('session_id', sessionIds),
     supabase
       .from('session_attendance')
@@ -75,6 +79,8 @@ export async function fetchSessionAttendance(
       roster: row.roster ?? 0,
       going: row.going ?? 0,
       not_going: row.not_going ?? 0,
+      confirmed: row.confirmed ?? 0,
+      no_answer: row.no_answer ?? 0,
       expected_tables: row.expected_tables ?? 0,
     };
   }

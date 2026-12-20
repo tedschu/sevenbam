@@ -78,7 +78,7 @@ export function LeagueCard({
            action here; the seats you play are dealt by the league's draw later. */
         action={
           league.is_member || full ? null : (
-            <Button variant="outline" size="md" label="Join league" onPress={onJoin} busy={busy} />
+            <Button variant="outline" size="md" label="Join league" onPress={() => setShowDetail(true)} busy={busy} />
           )
         }
       />

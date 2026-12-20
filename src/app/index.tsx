@@ -47,7 +47,7 @@ import {
   SEATS_PER_MATCH,
   type Match,
 } from '@/lib/matches';
-import { fetchPublicLeagues, joinPublicLeague, type PublicLeague } from '@/lib/leagues';
+import { fetchMyLeagues, fetchPublicLeagues, joinPublicLeague, type PublicLeague } from '@/lib/leagues';
 import { offerHomeScreenPrompt } from '@/hooks/use-home-screen-prompt';
 import { fetchMyBearings } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -236,6 +236,7 @@ export default function BrowseMatchesScreen() {
   const [usingDeviceLocation, setUsingDeviceLocation] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [organizesLeague, setOrganizesLeague] = useState(false);
   const [leagues, setLeagues] = useState<PublicLeague[]>([]);
   /**
    * The instant the cards' timing pills are measured against, captured when the
@@ -295,7 +296,12 @@ export default function BrowseMatchesScreen() {
       setBearings(await fetchMyBearings(user.id));
       // Swallowed on purpose: a directory that fails to load should not take the
       // list of matches down with it.
-      setLeagues(await fetchPublicLeagues().catch(() => []));
+      const [directory, mine] = await Promise.all([
+        fetchPublicLeagues().catch(() => []),
+        fetchMyLeagues(user.id).catch(() => []),
+      ]);
+      setLeagues(directory);
+      setOrganizesLeague(mine.some(league => league.role === 'organizer' && !league.archived_at));
       setCalendarSent(await loadCalendarSent(user.id));
       setLoadedAt(Date.now());
       setError(null);
@@ -630,6 +636,9 @@ export default function BrowseMatchesScreen() {
             else. Browse is where every new member lands, which is why it is here
             rather than on the profile screen they have no reason to visit yet. */}
         <ProfileSetupBanner />
+        {organizesLeague && (
+          <Button label="Manage my leagues" icon="trophy" variant="soft" onPress={() => router.navigate('/leagues')} />
+        )}
 
         <View style={{ gap: 10 }}>
           {hasOrigin ? (

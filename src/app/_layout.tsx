@@ -7,24 +7,22 @@ import {
 } from '@expo-google-fonts/poppins';
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Platform, useColorScheme } from 'react-native';
 import { useState, useEffect } from 'react';
 import { Session } from '@supabase/supabase-js';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { PoolUpdatesProvider } from '@/components/pool-updates';
 import AppTabs from '@/components/app-tabs';
+import { LeagueInviteSheet } from '@/components/league-invite-sheet';
 import { HomeScreenSheet } from '@/components/home-screen-sheet';
 import { SetPasswordScreen } from '@/components/set-password-screen';
 import {
   inviteTokenFromUrl,
-  joinLeagueWithToken,
   rememberPendingInvite,
-  takePendingInvite,
 } from '@/lib/leagues';
 import {
   dismissHomeScreenPrompt,
-  offerHomeScreenPrompt,
   useHomeScreenPrompt,
 } from '@/hooks/use-home-screen-prompt';
 import { clearAdminStatus, refreshAdminStatus } from '@/hooks/use-global-view';
@@ -35,32 +33,6 @@ import { supabase } from '@/lib/supabase';
 import LoginScreen from './login';
 
 SplashScreen.preventAutoHideAsync();
-
-/**
- * Cashes in an invite once there is a session.
- *
- * Two cases arrive here. Someone already signed in who opens an invite link, and
- * someone who had to sign in first — Google returns people to the app's origin
- * rather than to the link they followed, so the token is stashed on the way past
- * and redeemed on the way back.
- *
- * Silent on failure. A bad or already-used invite is not worth interrupting a
- * sign-in over, and re-opening the link reports it properly.
- */
-async function redeemInvite(userId: string) {
-  const token = await takePendingInvite();
-  if (!token) return;
-
-  try {
-    await joinLeagueWithToken(token);
-    // The strongest case for the home screen shortcut: somebody who followed a
-    // link on their phone and has just landed in a league. Offered only after the
-    // join succeeds, so a stale or spent invite never produces a welcome sheet.
-    await offerHomeScreenPrompt(userId);
-  } catch {
-    // Deliberately ignored; see above.
-  }
-}
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
@@ -94,6 +66,8 @@ export default function TabLayout() {
    * while the client initialises, on import, before any listener here exists.
    */
   const [recovering, setRecovering] = useState(false);
+  const [inviteReady, setInviteReady] = useState(false);
+  const [landingInvite, setLandingInvite] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -101,7 +75,15 @@ export default function TabLayout() {
       // gets sent to the login screen and the token would be gone by the time
       // they came back.
       const fromUrl = inviteTokenFromUrl();
-      if (fromUrl) await rememberPendingInvite(fromUrl);
+      if (fromUrl) {
+        setLandingInvite(fromUrl);
+        await rememberPendingInvite(fromUrl);
+        if (Platform.OS === 'web') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('invite');
+          window.history.replaceState(window.history.state, '', url);
+        }
+      }
 
       // Before the session is read, not after: a recovery link brings its own
       // session, and on a device already signed in as somebody it has to replace the
@@ -118,14 +100,14 @@ export default function TabLayout() {
         data: { session },
       } = await supabase.auth.getSession();
 
-      setSession(session);
       if (session?.user && (arrivedOnRecoveryLink || (await isPasswordResetPending())))
         setRecovering(true);
+      setSession(session);
+      setInviteReady(true);
       // Publishes this member's Google photo to their profile so the group can
       // see it on match cards. Once per session, not per screen.
       if (session?.user) {
         syncMyAvatar();
-        redeemInvite(session.user.id);
         // Marks the Profile tab when this member has no name yet, which in
         // practice means they signed up with an email address rather than Google.
         // Independent of syncMyAvatar, which only ever writes a photo — the name
@@ -144,7 +126,6 @@ export default function TabLayout() {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       if (session?.user) {
         syncMyAvatar();
-        redeemInvite(session.user.id);
         refreshProfileSetup();
         refreshAdminStatus();
       } else {
@@ -174,13 +155,15 @@ export default function TabLayout() {
         recovering ? <SetPasswordScreen onDone={() => setRecovering(false)} /> : (
           <PoolUpdatesProvider key={session.user.id}>
             <AppTabs />
+            {inviteReady && <LeagueInviteSheet key={session.user.id} userId={session.user.id}
+              landingToken={landingInvite} clearLandingToken={() => setLandingInvite(null)} />}
           </PoolUpdatesProvider>
         )
       ) : (
         <LoginScreen />
       )}
       {/* One sheet for the whole app, so every join path can raise it — Browse
-          after a seat or a league, and redeemInvite after a link. */}
+          after a seat or a league, and the invitation sheet after a link. */}
       {homeScreenPrompt ? (
         <HomeScreenSheet
           visible
