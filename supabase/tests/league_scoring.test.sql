@@ -466,4 +466,73 @@ begin
   raise notice '9 PASS  both boards say who last touched the number';
 end $$;
 
+-- Both entry points enforce start time, including a complete card.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(4);
+  t uuid;
+begin
+  update public.league_sessions set date_time=now()+interval '1 day' where id=meetup;
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  begin
+    perform public.enter_match_scores(t,pg_temp.plain_card(t,0));
+    raise exception 'Early match score accepted';
+  exception when others then
+    if sqlerrm not like 'Scores open%' then raise; end if;
+  end;
+  begin
+    perform public.enter_session_scores(meetup,pg_temp.card(t,0));
+    raise exception 'Early meetup score accepted';
+  exception when others then
+    if sqlerrm not like 'Scores open%' then raise; end if;
+  end;
+  if has_table_privilege('authenticated','public.match_players','UPDATE')
+    or has_column_privilege('authenticated','public.match_players','score','INSERT')
+    then raise exception 'Raw score write still possible'; end if;
+end $$;
+
+-- The same player's regular and substitute cards have independent eligibility.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(3);
+  sub uuid := pg_temp.mk_user('Sub');
+  org uuid := pg_temp.organizer_of(meetup);
+  l uuid; first_season uuid; second_season uuid; later uuid; t uuid;
+begin
+  select league_id,id into l,first_season from public.seasons
+    where id=(select season_id from public.league_sessions where id=meetup);
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  insert into public.league_members(league_id,profile_id,is_regular,is_substitute)
+    values(l,sub,false,true);
+  insert into public.match_players(match_id,player_id) values(t,sub);
+  perform public.enter_match_scores(t,(select jsonb_agg(jsonb_build_object(
+    'player_id',player_id,'score',case when player_id=sub then 80 else 20 end))
+    from public.match_players where match_id=t));
+  update public.league_members set is_regular=true where league_id=l and profile_id=sub;
+  insert into public.seasons(league_id,name,count_substitutes) values(l,'Next',false)
+    returning id into second_season;
+  insert into public.league_sessions(season_id,sequence,date_time,location)
+    values(second_season,1,now(),'Club') returning id into later;
+  perform pg_temp.drawn(later);
+  select * into t from pg_temp.tables_of(later);
+  perform public.enter_session_scores(later,pg_temp.card(t,0));
+  delete from public.league_members where league_id=l and profile_id=sub;
+
+  set local role authenticated;
+  if not exists(select from public.season_standings where season_id=first_season
+    and player_id=sub and total_points=80 and games_played=1 and wins=1)
+    or not exists(select from public.league_standings where league_id=l
+    and player_id=sub and games_played=2) then raise exception 'Departed player lost results'; end if;
+  update public.seasons set count_substitutes=false where id=first_season;
+  if exists(select from public.season_standings where season_id=first_season and player_id=sub)
+    or not exists(select from public.league_standings where league_id=l and player_id=sub and games_played=1)
+    or not exists(select from public.season_standings where season_id=first_season and player_id=org
+      and wins=0 and average_placement=2)
+    or not exists(select from public.leaderboard where player_id=sub and games_played=2)
+    then raise exception 'Incorrect substitute exclusion or placement'; end if;
+  reset role;
+end $$;
+
 rollback;

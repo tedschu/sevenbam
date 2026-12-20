@@ -246,6 +246,7 @@ export type Database = {
       }
       match_players: {
         Row: {
+          substitute_seat: boolean
           joined_at: string
           match_id: string
           player_id: string
@@ -254,6 +255,7 @@ export type Database = {
           score_updated_by: string | null
         }
         Insert: {
+          substitute_seat?: boolean
           joined_at?: string
           match_id: string
           player_id: string
@@ -262,6 +264,7 @@ export type Database = {
           score_updated_by?: string | null
         }
         Update: {
+          substitute_seat?: boolean
           joined_at?: string
           match_id?: string
           player_id?: string
@@ -669,6 +672,7 @@ export type Database = {
       }
       seasons: {
         Row: {
+          count_substitutes: boolean
           created_at: string
           id: string
           league_id: string
@@ -676,6 +680,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          count_substitutes?: boolean
           created_at?: string
           id?: string
           league_id: string
@@ -683,6 +688,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          count_substitutes?: boolean
           created_at?: string
           id?: string
           league_id?: string
@@ -771,6 +777,12 @@ export type Database = {
           score_updated_by_name: string | null
           total_points: number | null
           wins: number | null
+        }
+        Relationships: []
+      }
+      season_standings: {
+        Row: Database["public"]["Views"]["league_standings"]["Row"] & {
+          season_id: string | null
         }
         Relationships: []
       }

@@ -122,7 +122,8 @@ function MatchActions({
   const isClosed = match.status === 'canceled' || match.status === 'completed';
   const isPast = hasFinished(match, now);
   // Only the host records the card, and a called-off match has nothing to record.
-  const canScore = isHost && match.status !== 'canceled' && match.players.length > 0;
+  const canScore = isHost && match.status !== 'canceled' && match.players.length > 0
+    && Date.parse(match.date_time) <= now;
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>

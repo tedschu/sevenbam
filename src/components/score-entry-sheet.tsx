@@ -89,7 +89,13 @@ export function ScoreEntrySheet({
   );
 
   const isCorrection = tables.some((table) => table.seats.some((seat) => seat.score !== null));
-  const canSave = complete.length > 0;
+  // A saved card is already filled in. Leave it out of the request unless
+  // corrected so finishing another table cannot overwrite a newer correction.
+  const changed = complete.filter((table) =>
+    table.seats.some((seat) => parseScore(drafts[keyOf(table, seat.player_id)] ?? '') !== seat.score)
+  );
+  const pending = tables.filter((table) => table.seats.some((seat) => seat.score === null));
+  const canSave = changed.length > 0 && !isSaving;
 
   const close = () => {
     setError(null);
@@ -97,7 +103,8 @@ export function ScoreEntrySheet({
   };
 
   const commit = async () => {
-    const entries: ScoreEntry[] = complete.flatMap((table) =>
+    if (!canSave) return;
+    const entries: ScoreEntry[] = changed.flatMap((table) =>
       table.seats.map((seat) => ({
         match_id: table.match_id,
         player_id: seat.player_id,
@@ -131,28 +138,24 @@ export function ScoreEntrySheet({
         : 'Saving records the card and marks the match completed. The standings update automatically.';
     }
 
-    if (complete.length === 0) {
-      return 'Fill in every seat at a table to record it. Tables you leave blank are not touched.';
+    if (changed.length === 0) {
+      return pending.length
+        ? 'Fill every seat at a table to save it. Recorded cards can also be corrected.'
+        : 'Change a score to update the standings.';
     }
 
-    const left = tables.length - complete.length;
-    return (
-      `Saving records ${complete.length} of ${tables.length} ${
-        tables.length === 1 ? 'table' : 'tables'
-      }.` +
-      (left > 0
-        ? ` The ${left === 1 ? 'other is' : `other ${left} are`} left as ${
-            left === 1 ? 'it is' : 'they are'
-          } — a table needs every seat filled in before it can be recorded.`
-        : ' The standings update automatically.')
-    );
+    const left = pending.filter((table) => !complete.includes(table)).length;
+    const count = changed.length;
+    return `Saving updates ${count} ${count === 1 ? 'table' : 'tables'}.` +
+      (left ? ` ${left} still need${left === 1 ? 's' : ''} scores.` : ' All tables will be scored.') +
+      (started.some((table) => !complete.includes(table)) ? ' Incomplete edits will be discarded.' : '');
   };
 
   return (
     <Sheet visible={visible} onClose={close} keyboardAvoiding>
       <View style={{ gap: 4 }}>
         <Text style={[text.sectionTitle, { color: colors.ink }]}>
-          {isCorrection ? 'Edit scores' : 'Enter scores'}
+          {!isCorrection ? 'Enter scores' : pending.length ? 'Finish scoring' : 'Edit scores'}
         </Text>
         <Text style={[text.meta, { color: colors.inkMuted }]}>{subtitle}</Text>
       </View>
@@ -174,6 +177,8 @@ export function ScoreEntrySheet({
                     open, "one of these is short" is useless without saying which. */}
                 {isStarted && !isComplete ? (
                   <Text style={[text.pill, { color: pillTones.sub.fg }]}>NEEDS EVERY SEAT</Text>
+                ) : !pending.includes(table) && !changed.includes(table) ? (
+                  <Text style={[text.pill, { color: colors.inkMuted }]}>RECORDED</Text>
                 ) : null}
               </View>
             ) : null}
