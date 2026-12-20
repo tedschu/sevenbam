@@ -145,6 +145,7 @@ export type Database = {
           longitude: number | null
           season_id: string
           sequence: number
+          table_rule: 'balanced' | 'pack' | 'full'
           sub_location_preview: string | null
           time_zone: string | null
         }
@@ -159,6 +160,7 @@ export type Database = {
           longitude?: number | null
           season_id: string
           sequence: number
+          table_rule?: 'balanced' | 'pack' | 'full'
           sub_location_preview?: string | null
           time_zone?: string | null
         }
@@ -173,6 +175,7 @@ export type Database = {
           longitude?: number | null
           season_id?: string
           sequence?: number
+          table_rule?: 'balanced' | 'pack' | 'full'
           sub_location_preview?: string | null
           time_zone?: string | null
         }
@@ -908,6 +911,8 @@ export type Database = {
       delete_league: { Args: { p_league_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       drain_notification_outbox: { Args: never; Returns: undefined }
+      draw_session_with_rule: { Args: { p_session_id: string; p_rule: string }; Returns: number }
+      save_table_moves: { Args: { p_session_id: string; p_before: Json; p_tables: Json }; Returns: number }
       draw_league_session: { Args: { p_session_id: string }; Returns: number }
       enqueue_dropout: {
         Args: { p_match: string; p_session: string; p_subject: string }

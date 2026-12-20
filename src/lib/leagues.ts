@@ -90,7 +90,10 @@ export type Season = {
   status: 'active' | 'complete';
 };
 
+export type TableRule = 'balanced' | 'pack' | 'full';
+
 export type LeagueSession = {
+  table_rule: TableRule;
   pool?: import('./substitute-pool').PoolBoard | null;
   id: string;
   sequence: number;
@@ -453,7 +456,7 @@ export async function updateSeason(seasonId: string, name: string, countSubstitu
 export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> {
   const { data, error } = await supabase
     .from('league_sessions')
-    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, sub_location_preview, matches (id, status, needs_sub)')
+    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, table_rule, sub_location_preview, matches (id, status, needs_sub)')
     .eq('season_id', seasonId)
     .order('sequence');
 
@@ -476,6 +479,7 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       longitude: row.longitude,
       time_zone: row.time_zone,
       canceled_at: row.canceled_at,
+      table_rule: row.table_rule,
       sub_location_preview: row.sub_location_preview,
       subs_available: matches.filter((match) => match.needs_sub && match.status === 'open').length,
       tables: matches.length,
@@ -646,14 +650,18 @@ export async function fetchSessionTables(sessionId: string): Promise<SessionTabl
  */
 export async function setSessionSeating(
   sessionId: string,
+  before: SessionTable[],
   tables: string[][]
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('set_session_seating', {
+  const { data, error } = await supabase.rpc('save_table_moves', {
+    p_before: Object.fromEntries(before.map(t => [t.id, {
+      host: t.host_id, public: t.needs_sub, players: t.seats.map(s => s.player_id).sort(),
+    }])),
     p_session_id: sessionId,
     p_tables: tables,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
 }
 
@@ -681,12 +689,12 @@ export async function deleteSession(sessionId: string) {
  * database because seating other people is something no client is permitted to
  * do. Returns the number of tables.
  */
-export async function drawSession(sessionId: string): Promise<number> {
-  const { data, error } = await supabase.rpc('draw_league_session', {
-    p_session_id: sessionId,
+export async function drawSession(sessionId: string, rule: TableRule): Promise<number> {
+  const { data, error } = await supabase.rpc('draw_session_with_rule', {
+    p_session_id: sessionId, p_rule: rule,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
 }
 
