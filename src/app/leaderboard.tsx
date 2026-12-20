@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, Text } from 'react-native';
 
@@ -137,6 +137,7 @@ function standingDetail(mine: RankedRow, rows: RankedRow[]) {
 }
 
 export default function LeaderboardScreen() {
+  const { league, season } = useLocalSearchParams<{ league?: string; season?: string }>();
   const globalView = useGlobalView();
   const needsSetup = useNeedsProfileSetup();
   const [rows, setRows] = useState<RankedRow[]>([]);
@@ -200,9 +201,16 @@ export default function LeaderboardScreen() {
   // Standings move whenever a host enters scores, so refetch on focus.
   useFocusEffect(
     useCallback(() => {
+      if (league && season) {
+        selection.current = { league, season };
+        setIsLoading(true);
+        // Clearing the params triggers this effect again with the selection captured.
+        router.setParams({ league: '', season: '' });
+        return;
+      }
       void load();
       return () => { request.current++; };
-    }, [load])
+    }, [load, league, season])
   );
 
   const onRefresh = useCallback(async () => {
