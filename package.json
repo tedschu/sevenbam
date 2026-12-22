@@ -39,6 +39,7 @@
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@types/react": "~19.2.2",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~57.0.1",
@@ -52,7 +53,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:db": "for f in supabase/tests/*.test.sql; do psql \"postgresql://postgres:postgres@127.0.0.1:54322/postgres\" -v ON_ERROR_STOP=1 -f \"$f\" || exit 1; done"
+    "test:db": "node scripts/test-db.mjs && node --test tests/shared-preview.test.mjs",
+    "test:db:supabase": "for f in supabase/tests/*.test.sql; do psql \"postgresql://postgres:postgres@127.0.0.1:54322/postgres\" -v ON_ERROR_STOP=1 -f \"$f\" || exit 1; done",
+    "preview:shared": "node scripts/preview-shared.mjs"
   },
   "engines": {
     "node": ">=22"

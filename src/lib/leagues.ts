@@ -118,6 +118,8 @@ export type LeagueSession = {
 };
 
 export type LeagueStanding = {
+  shared_player_ids?: string[] | null;
+  shared_scores?: { label:string; first:number|null; second:number|null; combined:number }[];
   player_id: string;
   name: string | null;
   avatar_url: string | null;
@@ -708,7 +710,7 @@ export async function joinLeagueWithToken(token: string): Promise<string> {
 }
 
 export async function fetchLeagueStandings(leagueId: string, seasonId: string | null): Promise<LeagueStanding[]> {
-  const query = supabase.from('season_standings').select('*').eq('league_id', leagueId);
+  const query = supabase.from('season_competition_standings').select('*').eq('league_id', leagueId);
   const { data, error } = await (seasonId ? query.eq('season_id', seasonId) : query.is('season_id', null))
     .order('total_points', { ascending: false })
     .order('wins', { ascending: false })
@@ -716,8 +718,13 @@ export async function fetchLeagueStandings(leagueId: string, seasonId: string | 
 
   if (error) throw error;
 
+  const sharedIds = (data ?? []).filter(row=>row.shared_player_ids?.length).map(row=>row.player_id).filter((id):id is string=>!!id);
+  const history = sharedIds.length ? await supabase.from('shared_registration_score_history').select('*').in('registration_id',sharedIds).order('sequence') : null;
+  if (history?.error) throw new Error(history.error.message);
   return (data ?? []).map((row) => ({
     player_id: row.player_id ?? '',
+    shared_player_ids: row.shared_player_ids,
+    shared_scores: history?.data?.filter(score=>score.registration_id===row.player_id).map(score=>({label:`Meetup ${score.sequence}`,first:score.first_score,second:score.second_score,combined:score.combined_score})),
     name: row.name,
     avatar_url: row.avatar_url,
     games_played: row.games_played ?? 0,

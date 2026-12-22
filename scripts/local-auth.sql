@@ -1,0 +1,29 @@
+-- Minimal Supabase environment for local fixtures only.
+create role anon;
+create role authenticated;
+create role service_role bypassrls;
+create schema extensions;
+create extension pgcrypto schema extensions;
+create schema auth;
+grant usage on schema auth, extensions, public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+set search_path = public, extensions;
+create table auth.users (
+  id uuid primary key, instance_id uuid, aud text, role text, email text unique,
+  encrypted_password text, email_confirmed_at timestamptz, created_at timestamptz,
+  updated_at timestamptz, raw_app_meta_data jsonb, raw_user_meta_data jsonb,
+  confirmation_token text, recovery_token text, email_change text,
+  email_change_token_new text, email_change_token_current text, reauthentication_token text
+);
+create table auth.refresh_tokens (user_id text);
+create table auth.flow_state (user_id uuid);
+create function auth.uid() returns uuid language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.sub', true),''),
+    nullif(current_setting('request.jwt.claims', true),'')::jsonb->>'sub')::uuid
+$$;
+create function auth.role() returns text language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true),''),
+    nullif(current_setting('request.jwt.claims', true),'')::jsonb->>'role')
+$$;
+create table public.local_preview_guard (id int);
