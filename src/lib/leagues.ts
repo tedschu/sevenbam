@@ -90,7 +90,10 @@ export type Season = {
   status: 'active' | 'complete';
 };
 
+export type TableRule = 'balanced' | 'pack' | 'full';
+
 export type LeagueSession = {
+  table_rule: TableRule;
   pool?: import('./substitute-pool').PoolBoard | null;
   id: string;
   sequence: number;
@@ -115,6 +118,8 @@ export type LeagueSession = {
 };
 
 export type LeagueStanding = {
+  shared_player_ids?: string[] | null;
+  shared_scores?: { label:string; first:number|null; second:number|null; combined:number }[];
   player_id: string;
   name: string | null;
   avatar_url: string | null;
@@ -453,7 +458,7 @@ export async function updateSeason(seasonId: string, name: string, countSubstitu
 export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> {
   const { data, error } = await supabase
     .from('league_sessions')
-    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, sub_location_preview, matches (id, status, needs_sub)')
+    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, table_rule, sub_location_preview, matches (id, status, needs_sub)')
     .eq('season_id', seasonId)
     .order('sequence');
 
@@ -476,6 +481,7 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       longitude: row.longitude,
       time_zone: row.time_zone,
       canceled_at: row.canceled_at,
+      table_rule: row.table_rule,
       sub_location_preview: row.sub_location_preview,
       subs_available: matches.filter((match) => match.needs_sub && match.status === 'open').length,
       tables: matches.length,
@@ -646,14 +652,18 @@ export async function fetchSessionTables(sessionId: string): Promise<SessionTabl
  */
 export async function setSessionSeating(
   sessionId: string,
+  before: SessionTable[],
   tables: string[][]
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('set_session_seating', {
+  const { data, error } = await supabase.rpc('save_table_moves', {
+    p_before: Object.fromEntries(before.map(t => [t.id, {
+      host: t.host_id, public: t.needs_sub, players: t.seats.map(s => s.player_id).sort(),
+    }])),
     p_session_id: sessionId,
     p_tables: tables,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
 }
 
@@ -681,12 +691,12 @@ export async function deleteSession(sessionId: string) {
  * database because seating other people is something no client is permitted to
  * do. Returns the number of tables.
  */
-export async function drawSession(sessionId: string): Promise<number> {
-  const { data, error } = await supabase.rpc('draw_league_session', {
-    p_session_id: sessionId,
+export async function drawSession(sessionId: string, rule: TableRule): Promise<number> {
+  const { data, error } = await supabase.rpc('draw_session_with_rule', {
+    p_session_id: sessionId, p_rule: rule,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
 }
 
@@ -700,7 +710,7 @@ export async function joinLeagueWithToken(token: string): Promise<string> {
 }
 
 export async function fetchLeagueStandings(leagueId: string, seasonId: string | null): Promise<LeagueStanding[]> {
-  const query = supabase.from('season_standings').select('*').eq('league_id', leagueId);
+  const query = supabase.from('season_competition_standings').select('*').eq('league_id', leagueId);
   const { data, error } = await (seasonId ? query.eq('season_id', seasonId) : query.is('season_id', null))
     .order('total_points', { ascending: false })
     .order('wins', { ascending: false })
@@ -708,8 +718,13 @@ export async function fetchLeagueStandings(leagueId: string, seasonId: string | 
 
   if (error) throw error;
 
+  const sharedIds = (data ?? []).filter(row=>row.shared_player_ids?.length).map(row=>row.player_id).filter((id):id is string=>!!id);
+  const history = sharedIds.length ? await supabase.from('shared_registration_score_history').select('*').in('registration_id',sharedIds).order('sequence') : null;
+  if (history?.error) throw new Error(history.error.message);
   return (data ?? []).map((row) => ({
     player_id: row.player_id ?? '',
+    shared_player_ids: row.shared_player_ids,
+    shared_scores: history?.data?.filter(score=>score.registration_id===row.player_id).map(score=>({label:`Meetup ${score.sequence}`,first:score.first_score,second:score.second_score,combined:score.combined_score})),
     name: row.name,
     avatar_url: row.avatar_url,
     games_played: row.games_played ?? 0,

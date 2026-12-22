@@ -23,6 +23,7 @@ export function SubstitutePool({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [releasing, setReleasing] = useState(false);
   const [history, setHistory] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const { people, tables, notices } = board;
@@ -48,6 +49,7 @@ export function SubstitutePool({
     try {
       if (action) await changePool(sessionId, action, table, player);
       setPicked(null);
+      setReleasing(false);
       await refresh();
     } catch (cause) {
       // Let the updated seat status explain a competing claim without flashing a warning.
@@ -92,7 +94,17 @@ export function SubstitutePool({
       {!canceled && me && (me.seated_at !== null ? (
         <>
           <ThemedText type="smallBold" style={{ color: colors.ink }}>You’re confirmed at Table {me.seated_at}.</ThemedText>
-          <Button label="Release my seat" variant="plain" disabled={busy} onPress={() => run('release')} />
+          {releasing ? (
+            <>
+              <ThemedText type="small">
+                You’ll lose your place immediately. {published
+                  ? 'A published seat may reopen on Browse.'
+                  : 'If you claimed a pool post, it may reopen for other league substitutes.'}
+              </ThemedText>
+              <Button label="Confirm release" variant="outline" disabled={busy} onPress={() => run('release')} />
+              <Button label="Keep my seat" variant="plain" disabled={busy} onPress={() => setReleasing(false)} />
+            </>
+          ) : <Button label="Release my seat" variant="plain" disabled={busy} onPress={() => setReleasing(true)} />}
         </>
       ) : (
         <>
@@ -115,10 +127,20 @@ export function SubstitutePool({
       {organizer && !canceled && (
         <>
           <ThemedText type="smallBold" style={{ color: colors.ink }}>{available.length} available · {confirmed.length} confirmed</ThemedText>
+          {tables.length > 0 && !published && (
+            <ThemedText type="small">
+              {available.length ? 'Seat an available league substitute first, or offer a seat privately to the pool.'
+                : 'Offer seats to your league pool first. Posting here never lists a seat on Browse.'}
+            </ThemedText>
+          )}
           {available.map(person => (
             <View key={person.id} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
               <ThemedText type="small" style={{ flex: 1 }}>{person.name}</ThemedText>
-              {tables.length > 0 && (
+              {tables.length === 1 ? (
+                <Button variant="outline" size="xs" disabled={busy}
+                  label={`Seat at Table ${tables[0].number}`}
+                  onPress={() => run('assign', tables[0].id, person.id)} />
+              ) : tables.length > 1 && (
                 <Button variant="outline" size="xs" disabled={busy}
                   label={picked === person.id ? 'Cancel' : 'Choose table'}
                   onPress={() => setPicked(picked === person.id ? null : person.id)} />
@@ -143,7 +165,7 @@ export function SubstitutePool({
               <ThemedText type="small" style={{ color: colors.ink }}>
                 {selected ? `Choose a seat for ${selected.name}.` : published
                   ? 'Stop public recruiting to post privately to your pool.'
-                  : 'Post one seat at a time. Only your substitute pool can claim these seats.'}
+                  : 'Only your league substitutes can claim a posted seat.'}
               </ThemedText>
               {tables.map(t => (
                 <View key={t.id} style={{ gap: 6 }}>
@@ -154,7 +176,7 @@ export function SubstitutePool({
                   ) : (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       {!published && t.free > t.posted && (
-                        <Button variant="outline" label={`Post seat · Table ${t.number}`} disabled={busy}
+                        <Button variant="outline" label={`Post to pool · Table ${t.number}`} disabled={busy}
                           onPress={() => run('post', t.id)} />
                       )}
                       {t.posted > 0 && (
@@ -172,7 +194,7 @@ export function SubstitutePool({
             </ThemedText>
           ) : (published || tables.length > 0) && !selected ? (
             <Button variant="plain" disabled={busy} onPress={onPublic}
-              label={published ? 'Stop public recruiting' : 'Publish to public Browse'} />
+              label={published ? 'Stop public recruiting' : 'Review public Browse option'} />
           ) : null}
         </>
       )}

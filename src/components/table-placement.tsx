@@ -81,6 +81,8 @@ export function moveSeat(
 export function TablePlacement({
   tables,
   tint,
+  fullOnly,
+  posted,
   onCancel,
   onSave,
 }: {
@@ -88,9 +90,19 @@ export function TablePlacement({
   /** The league's colour, so the editor reads as part of this league. */
   tint: string;
   onCancel: () => void;
-  onSave: (tables: string[][]) => Promise<void>;
+  fullOnly: boolean;
+  posted: boolean;
+  onSave: (tables: string[][], before: SessionTable[]) => Promise<void>;
 }) {
-  const [draft, setDraft] = useState<Seat[][]>(() => tables.map((table) => [...table.seats]));
+  // Keep the snapshot that opened the editor even if focus refreshes the parent.
+  const [before] = useState(tables);
+  const [initial] = useState<Seat[][]>(() => tables.map(t => [...t.seats].sort((a, b) =>
+    Number(b.player_id === t.host_id) - Number(a.player_id === t.host_id))));
+  const [history, setHistory] = useState<Seat[][][]>([]);
+  const draft = history.at(-1) ?? initial;
+  const occupied = draft.filter(t => t.length);
+  const incomplete = fullOnly && occupied.some(t => t.length !== SEATS_PER_MATCH);
+  const changed = JSON.stringify(occupied) !== JSON.stringify(initial);
   /** Who is in the air. Null when nothing has been picked up. */
   const [picked, setPicked] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,7 +137,7 @@ export function TablePlacement({
       return;
     }
 
-    setDraft((current) => moveSeat(current, picked, toTable, onto));
+    setHistory([...history, moveSeat(draft, picked, toTable, onto)]);
     setPicked(null);
     setError(null);
   };
@@ -174,7 +186,7 @@ export function TablePlacement({
 
     setIsSaving(true);
     try {
-      await onSave(arrangement);
+      await onSave(arrangement, before);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the seating.');
     } finally {
@@ -210,6 +222,13 @@ export function TablePlacement({
         </Text>
       </InsetWell>
 
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <Text style={[text.meta, { flex: 1, color: colors.ink }]}>
+          {occupied.length} tables · {occupied.reduce((sum, t) => sum + SEATS_PER_MATCH - t.length, 0)} open seats
+        </Text>
+        <Button variant="outline" size="xs" label="Undo" disabled={isSaving || !history.length}
+          onPress={() => { setHistory(history.slice(0, -1)); setPicked(null); setError(null); }} />
+      </View>
       {draft.map((seats, index) => {
         const empty = Math.max(0, SEATS_PER_MATCH - seats.length);
         const full = seats.length >= SEATS_PER_MATCH;
@@ -331,7 +350,7 @@ export function TablePlacement({
           on purpose — the next tap fills it. Empty tables are dropped on save, so
           adding one and changing your mind costs nothing. */}
       <Pressable
-        onPress={() => setDraft((current) => [...current, []])}
+        onPress={() => setHistory([...history, [...draft, []]])}
         accessibilityRole="button"
         accessibilityLabel="Add another table"
         style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
@@ -352,6 +371,10 @@ export function TablePlacement({
         </View>
       </Pressable>
 
+      {draft.length !== occupied.length && <Text style={[text.meta, { color: colors.inkMuted }]}>Empty tables disappear on save. Remaining tables are numbered in order.</Text>}
+      {posted && <Text style={[text.meta, { color: colors.ink }]}>Saving closes private pool posts. You can repost after saving.</Text>}
+      {before.some(t => t.needs_sub) && <Text style={[text.meta, { color: colors.ink }]}>Saving publishes all remaining openings to Browse while recruiting is active.</Text>}
+      {incomplete && <Text style={[text.meta, { color: colors.danger }]}>Full tables only. Fill each table or cancel and reshuffle with another rule.</Text>}
       {error ? <Text style={[text.meta, { color: colors.danger }]}>{error}</Text> : null}
 
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
@@ -360,6 +383,7 @@ export function TablePlacement({
           <ActivityIndicator />
         ) : (
           <Pressable
+            disabled={!changed || incomplete || !!picked}
             onPress={save}
             accessibilityRole="button"
             accessibilityLabel="Save tables"
@@ -370,7 +394,7 @@ export function TablePlacement({
               backgroundColor: tint,
               alignItems: 'center',
               justifyContent: 'center',
-              opacity: pressed ? 0.85 : 1,
+              opacity: !changed || incomplete || picked ? 0.45 : pressed ? 0.85 : 1,
             })}>
             {/* Dark ink on the league's own tint, not white — the league colours
                 are pastels (§3.1) and fail contrast as a ground for white type. */}

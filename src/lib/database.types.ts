@@ -71,6 +71,12 @@ export type Database = {
           },
         ]
       }
+      shared_registrations: {
+        Row: { id: string; season_id: string; first_player: string; second_player: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       league_members: {
         Row: {
           is_regular: boolean
@@ -145,6 +151,7 @@ export type Database = {
           longitude: number | null
           season_id: string
           sequence: number
+          table_rule: 'balanced' | 'pack' | 'full'
           sub_location_preview: string | null
           time_zone: string | null
         }
@@ -159,6 +166,7 @@ export type Database = {
           longitude?: number | null
           season_id: string
           sequence: number
+          table_rule?: 'balanced' | 'pack' | 'full'
           sub_location_preview?: string | null
           time_zone?: string | null
         }
@@ -173,6 +181,7 @@ export type Database = {
           longitude?: number | null
           season_id?: string
           sequence?: number
+          table_rule?: 'balanced' | 'pack' | 'full'
           sub_location_preview?: string | null
           time_zone?: string | null
         }
@@ -780,6 +789,18 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_registration_schedule: {
+        Row: { registration_id: string; season_id: string; session_id: string; first_player: string; second_player: string; primary_player: string | null; extra: string }
+        Relationships: []
+      }
+      shared_registration_score_history: {
+        Row: {registration_id:string; season_id:string; session_id:string; sequence:number; date_time:string; first_score:number|null; second_score:number|null; combined_score:number}
+        Relationships: []
+      }
+      season_competition_standings: {
+        Row: Database["public"]["Views"]["season_standings"]["Row"] & { shared_player_ids: string[] | null }
+        Relationships: []
+      }
       season_standings: {
         Row: Database["public"]["Views"]["league_standings"]["Row"] & {
           season_id: string | null
@@ -871,6 +892,9 @@ export type Database = {
       }
     }
     Functions: {
+      create_shared_registration: { Args: { p_season_id: string; p_first_player: string; p_second_player: string }; Returns: string }
+      remove_shared_registration: { Args: { p_registration_id: string }; Returns: undefined }
+      set_shared_registration_attendance: { Args: { p_registration_id: string; p_session_id: string; p_choice: string }; Returns: undefined }
       acknowledge_league_role_change: {
         Args: { p_league: string }
         Returns: undefined
@@ -908,6 +932,8 @@ export type Database = {
       delete_league: { Args: { p_league_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       drain_notification_outbox: { Args: never; Returns: undefined }
+      draw_session_with_rule: { Args: { p_session_id: string; p_rule: string }; Returns: number }
+      save_table_moves: { Args: { p_session_id: string; p_before: Json; p_tables: Json }; Returns: number }
       draw_league_session: { Args: { p_session_id: string }; Returns: number }
       enqueue_dropout: {
         Args: { p_match: string; p_session: string; p_subject: string }

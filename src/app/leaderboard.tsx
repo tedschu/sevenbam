@@ -1,8 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, Text } from 'react-native';
+import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
 
 import { initialsOf } from '@/components/match-card';
+import { SharedScoreBreakdown } from '@/components/shared-registration-controls';
 import { StandingRow, YourStandingCard } from '@/components/kit/cards';
 import { ScopeChips } from '@/components/kit/filters';
 import {
@@ -52,7 +53,7 @@ function summarise(row: RankedRow) {
   // was carrying no weight the footnote does not already carry.
   if (row.games_played === 0) return 'No games yet';
 
-  const games = `${row.games_played} ${row.games_played === 1 ? 'game' : 'games'}`;
+  const games = `${row.games_played} ${row.shared_player_ids ? (row.games_played === 1 ? 'meetup' : 'meetups') : (row.games_played === 1 ? 'game' : 'games')}`;
   const wins = `${row.wins} ${row.wins === 1 ? 'win' : 'wins'}`;
   // Dropped after a single game, where the average is the total already set in the
   // column to the right — and since the average is the last thing on the line, it is
@@ -232,7 +233,8 @@ export default function LeaderboardScreen() {
     })),
   ];
 
-  const mine = rows.find((row) => row.player_id === userId) ?? null;
+  const isMine = (row: RankedRow) => row.player_id === userId || (!!userId && !!row.shared_player_ids?.includes(userId));
+  const mine = rows.find(isMine) ?? null;
   const leaderPoints = rows[0]?.total_points ?? 0;
 
   return (
@@ -320,8 +322,8 @@ export default function LeaderboardScreen() {
           {rows.length > 0 ? (
             <Card padding={8} gap={0}>
               {rows.map((row) => (
+                <View key={row.player_id} style={{gap:8}}>
                 <StandingRow
-                  key={row.player_id}
                   rank={row.games_played === 0 ? '—' : row.rank}
                   player={{
                     id: row.player_id,
@@ -332,14 +334,16 @@ export default function LeaderboardScreen() {
                      marked rather than left looking like a member who never filled
                      their profile in. */
                   name={`${row.name ?? 'Unnamed member'}${row.deleted ? ' (deleted)' : ''}`}
-                  isMe={row.player_id === userId}
+                  isMe={isMine(row)}
                   points={row.total_points}
                   leaderPoints={leaderPoints}
                   /* Who to ask about a number that looks wrong, kept per row
                      rather than folded into the footnote: a total is the end of a
                      chain nobody can see. */
-                  detail={[summarise(row), provenance(row)].filter(Boolean).join(' · ')}
+                  detail={[row.shared_player_ids ? 'Shared registration' : null, summarise(row), provenance(row)].filter(Boolean).join(' · ')}
                 />
+                {row.shared_player_ids && <SharedScoreBreakdown name={row.name??'Shared registration'} scores={row.shared_scores??[]} total={row.total_points} />}
+                </View>
               ))}
             </Card>
           ) : (

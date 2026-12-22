@@ -1,4 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
+import { SharedMeetupControls, SharedRegistrationSetup } from '@/components/shared-registration-controls';
+import { createSharedRegistration, fetchSharedRegistrations, removeSharedRegistration, setSharedRegistrationAttendance, type SharedChoice, type SharedRegistration } from '@/lib/shared-registration-api';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -48,6 +50,7 @@ import {
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
+import { DrawOptions } from '@/components/draw-options';
 import { SubstitutePool } from '@/components/substitute-pool';
 import { TablePlacement } from '@/components/table-placement';
 import { ThemedText } from '@/components/themed-text';
@@ -84,6 +87,7 @@ import {
   type LeagueMember,
   type MembershipChange,
   type LeagueSession,
+  type TableRule,
   type MyLeague,
   type SessionTable,
   type Season,
@@ -163,9 +167,10 @@ function toTimestamp(date: string, time: string): string | null {
  * invisible as the first.
  */
 async function fetchSeasonMeetups(seasonId: string, userId: string) {
-  const [sessions, pool] = await Promise.all([
+  const [sessions, pool, shared] = await Promise.all([
     fetchSessions(seasonId),
     fetchSeasonPool(seasonId).catch(() => null),
+    fetchSharedRegistrations(seasonId),
   ]);
   for (const session of sessions) session.pool = pool ? pool[session.id] : null;
   // Never fatal: a league screen without its counts is still a league screen,
@@ -175,7 +180,7 @@ async function fetchSeasonMeetups(seasonId: string, userId: string) {
     userId
   ).catch(() => ({}));
 
-  return { season: seasonId, sessions, attendance };
+  return { season: seasonId, sessions, attendance, shared };
 }
 
 /**
@@ -236,6 +241,12 @@ export function LeagueDetail({
   const currentSchedule = schedule?.season === seasonId ? schedule : null;
   const sessions = currentSchedule?.sessions ?? [];
   const attendance: Record<string, SessionAttendance> = currentSchedule?.attendance ?? {};
+  const pairs = currentSchedule?.shared.pairs ?? [];
+  const plans = currentSchedule?.shared.plans ?? [];
+  const myPair = pairs.find(p=>p.first_player===userId || p.second_player===userId);
+  const memberName = (id:string) => members.find(m=>m.profile_id===id)?.profile?.name ?? 'Member';
+  const [unlinkPair,setUnlinkPair] = useState<string|null>(null);
+
   const offsets = useRef<Record<string, number>>({});
   const jumpTo = (key: string) => {
     const y = offsets.current[key];
@@ -249,8 +260,12 @@ export function LeagueDetail({
   const scrollRef = useRef<ScrollView>(null);
   const scrollToEditor = useRef(false);
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [resetInviteConfirm, setResetInviteConfirm] = useState(false);
+  const [drawPrompt, setDrawPrompt] = useState<string | null>(null);
+  const [dropPrompt, setDropPrompt] = useState<string | null>(null);
   const [subPrompt, setSubPrompt] = useState<{ sessionId: string; area: string } | null>(null);
   /** The league's name while an organizer is renaming it; null when not. */
   const [leagueNameDraft, setLeagueNameDraft] = useState<string | null>(null);
@@ -501,6 +516,25 @@ export function LeagueDetail({
     setSchedule(found);
   }, [seasonId, userId]);
 
+  const addShared = async (first:string, second:string) => {
+    if (!seasonId) return false;
+    setBusy('shared-create');
+    try { await createSharedRegistration(seasonId,first,second); await reloadSessions(); setMemberError(null); setMemberSuccess('Shared registration created.'); return true; }
+    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not create shared registration.');return false;}
+    finally{setBusy(null);}
+  };
+  const unlinkShared = async (pair:SharedRegistration) => {
+    setBusy('shared-remove');
+    try {await removeSharedRegistration(pair.id);await reloadSessions();setUnlinkPair(null);setMemberError(null);setMemberSuccess('Shared registration removed.');}
+    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not remove shared registration.');}
+    finally{setBusy(null);}
+  };
+  const answerShared = async (session:LeagueSession,pair:SharedRegistration,choice:SharedChoice) => {
+    setBusy(`shared-${session.id}`);
+    try{await setSharedRegistrationAttendance(pair.id,session.id,choice);await reloadSessions();await refreshSeating(session.id);setError(null);}
+    catch(cause){setError(cause instanceof Error?cause.message:'Could not save shared attendance.');}
+    finally{setBusy(null);}
+  };
   /**
    * Answer for a meetup. After a draw this also gives the seat up, which is the
    * whole point — a table still showing four people is how an organizer fails to
@@ -510,6 +544,8 @@ export function LeagueDetail({
     setBusy(`rsvp-${session.id}`);
     try {
       const left = await setAttendance(session.id, status);
+      setDropPrompt(null);
+      if (left) setSuccess('Seat released. If you return, ask the organizer to seat you again.');
       if (left && openSeating === session.id) setTables([]);
       await reloadSessions();
       if (left) await refreshSeating(session.id);
@@ -606,8 +642,8 @@ export function LeagueDetail({
    *
    * Awaited before the editor closes, so it never shuts onto stale seating.
    */
-  const saveSeating = async (session: LeagueSession, arrangement: string[][]) => {
-    await setSessionSeating(session.id, arrangement);
+  const saveSeating = async (session: LeagueSession, arrangement: string[][], before: SessionTable[]) => {
+    await setSessionSeating(session.id, before, arrangement);
     setTables(await fetchSessionTables(session.id));
     await reloadSessions();
     setPlacing(null);
@@ -822,15 +858,19 @@ export function LeagueDetail({
     }
   };
 
-  const draw = async (session: LeagueSession) => {
+  const showDraw = (session: LeagueSession) => {
+    setDrawPrompt(session.id);
+    jumpTo(session.id);
+  };
+
+  const draw = async (session: LeagueSession, rule: TableRule) => {
     setBusy(session.id);
     try {
-      await drawSession(session.id);
+      await drawSession(session.id, rule);
       await reloadSessions();
       await refreshSeating(session.id);
+      setDrawPrompt(null);
       setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not draw the tables.');
     } finally {
       setBusy(null);
     }
@@ -1209,7 +1249,7 @@ export function LeagueDetail({
             scoresDue={scoresDue}
             tint={tint}
             manage={() => nextSession && jumpTo(nextSession.id)}
-            draw={draw}
+            draw={showDraw}
             scoring={openScoring}
             busy={busy}
             schedule={isAddingSession || editingSession ? undefined : () => {
@@ -1669,6 +1709,21 @@ export function LeagueDetail({
                   leagueColor={tint}
                 />
 
+                {isOrganizer && attendance[session.id] && !canceled && !isPast(session) && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {here(session).confirmed} confirmed · {here(session).no_answer} assumed attending
+                  </ThemedText>
+                )}
+
+                {canRun && !drawn && !canceled && attendance[session.id]?.going === 0 && (
+                  <ThemedText type="small" themeColor="textSecondary">No players are going yet. Add regular players or wait for a change in attendance before drawing.</ThemedText>
+                )}
+
+                {drawPrompt === session.id && canRun && !session.played && !canceled && placing !== session.id && (
+                  <DrawOptions session={session} going={attendance[session.id]?.going}
+                    busy={busy === session.id} draw={rule => draw(session, rule)} cancel={() => setDrawPrompt(null)} />
+                )}
+
                 {/* The line saying how many tables there are is the thing somebody
                     is looking at when they wonder who is at them, so it is the
                     control rather than a separate button. */}
@@ -1724,7 +1779,9 @@ export function LeagueDetail({
                     tables={tables}
                     tint={tint}
                     onCancel={() => setPlacing(null)}
-                    onSave={(arrangement) => saveSeating(session, arrangement)}
+                    fullOnly={session.table_rule === 'full'}
+                    posted={!!hasPosts}
+                    onSave={(arrangement, before) => saveSeating(session, arrangement, before)}
                   />
                 ) : null}
 
@@ -1734,7 +1791,7 @@ export function LeagueDetail({
                       <TextLink
                         icon="pencil"
                         label="Edit table placement"
-                        onPress={() => setPlacing(session.id)}
+                        onPress={() => { setDrawPrompt(null); setPlacing(session.id); }}
                       />
                     ) : null}
                     {tables.map((table) => {
@@ -1758,7 +1815,9 @@ export function LeagueDetail({
                             <ThemedText type="label" themeColor="textSecondary">
                               {table.seats.length}/{SEATS_PER_MATCH}
                             </ThemedText>
-                            {table.needs_sub ? <Pill label="Public opening" tone="hosting" /> : null}
+                            {table.needs_sub && !isArchived && !canceled && !isPast(session) ? (
+                              <Pill label={empty ? 'Public opening' : 'Public if reopened'} tone="hosting" />
+                            ) : null}
                             {table.status === 'completed' ? <Pill label="Played" tone="neutral" /> : null}
                             {table.status === 'canceled' ? <Pill label="Canceled" tone="sub" /> : null}
                           </View>
@@ -1791,7 +1850,10 @@ export function LeagueDetail({
                             <View key={`empty-${seat}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                               <EmptySeat size={28} ring={designColors.white} />
                               <Text style={[designText.meta, { color: designColors.inkMuted }]}>
-                                Empty seat
+                                {isPast(session) || canceled || isArchived ? 'Empty seat'
+                                  : table.needs_sub ? 'Open on Browse'
+                                  : seat < (session.pool?.tables.find(t => t.id === table.id)?.posted ?? 0)
+                                    ? 'Posted to league pool' : 'Empty seat · private'}
                               </Text>
                             </View>
                           ))}
@@ -1801,6 +1863,13 @@ export function LeagueDetail({
                   </View>
                 ) : null}
 
+                {drawn && !canceled && !isArchived && !isPast(session) && (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {session.subs_open > 0
+                      ? 'Only published tables appear in Browse. If a player leaves one, the seat reappears until recruiting stops or the meetup starts.'
+                      : 'Open seats are private. Only an organizer can publish them to Browse.'}
+                  </ThemedText>
+                )}
                 {session.subs_open > 0 ? (
                   <View style={{ gap: 6 }}>
                     <Pill
@@ -1840,8 +1909,11 @@ export function LeagueDetail({
                   <InsetWell>
                     <ThemedText type="defaultSemiBold">Publish remaining seats to public Browse?</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      Anyone signed in can see the date, time, general area and open seats. The exact venue and players stay private until they join.
+                      Publishing now lists all open tables for eligible signed-in players outside this league. They see the time, general area and openings until seats fill, you stop recruiting or play starts. The venue and players stay private until they join.
                     </ThemedText>
+                    {session.pool.people.some(p => p.reply === 'available') && (
+                      <ThemedText type="smallBold">League substitutes are available. You can cancel and assign them first.</ThemedText>
+                    )}
                     <ThemedText type="label" themeColor="textSecondary">Town or neighborhood</ThemedText>
                     <TextInput
                       value={subPrompt.area}
@@ -1858,9 +1930,28 @@ export function LeagueDetail({
                   </InsetWell>
                 ) : null}
 
-                {isPast(session) || canceled || isViewer || !here(session).isRegular || subSeated ? null
+                {pairs.filter(pair=>canRun || pair.id===myPair?.id).map(pair=>{
+                  const plan=plans.find(p=>p.registration_id===pair.id&&p.session_id===session.id);
+                  return plan ? <SharedMeetupControls key={pair.id} pair={pair} plan={plan} name={memberName} organizer={canRun}
+                    editable={!isPast(session)&&!canceled&&!session.played&&activeSeason?.status==='active'&&!isArchived}
+                    drawn={drawn} busy={!!busy} onChoose={choice=>answerShared(session,pair,choice)} />:null;
+                })}
+                {!isPast(session) && !canceled && !isViewer && !myPair && here(session).isRegular && !subSeated && here(session).mine === null && (
+                  <ThemedText type="small" themeColor="textSecondary">You are assumed to be going unless you indicate otherwise.</ThemedText>
+                )}
+                {isPast(session) || canceled || isViewer || !!myPair || !here(session).isRegular || subSeated ? null
                   : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
+                ) : drawn && dropPrompt === session.id ? (
+                  <InsetWell style={{ gap: 8 }}>
+                    <ThemedText type="defaultSemiBold">Give up your seat?</ThemedText>
+                    <ThemedText type="small">
+                      Your seat will be released immediately. Changing back to Going won’t restore it.
+                      {session.subs_open > 0 ? ' If your table is published, someone on Browse can take it.' : ' The opening stays private.'}
+                    </ThemedText>
+                    <Button label="Confirm I can’t make it" variant="outline" onPress={() => answer(session, 'out')} />
+                    <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
+                  </InsetWell>
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <FilterChip
@@ -1873,7 +1964,7 @@ export function LeagueDetail({
                       label="Can't make it"
                       selected={(here(session).mine ?? 'in') === 'out'}
                       selectedTone="sub"
-                      onPress={() => answer(session, 'out')}
+                      onPress={() => drawn && here(session).mine !== 'out' ? setDropPrompt(session.id) : answer(session, 'out')}
                     />
                   </View>
                 )}
@@ -1920,7 +2011,8 @@ export function LeagueDetail({
                           variant="draw"
                           icon="shuffle"
                           label={drawLabel}
-                          onPress={() => draw(session)}
+                          disabled={placing === session.id || drawPrompt === session.id || (!drawn && !attendance[session.id]?.going)}
+                          onPress={() => showDraw(session)}
                           style={{ flex: 1, paddingHorizontal: 0 }}
                         />
                       )}
@@ -2006,6 +2098,24 @@ export function LeagueDetail({
             off both playing roles.
           </ThemedText>
         ) : null}
+        {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
+        {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
+        {activeSeason && pairs.length>0 && <InsetWell style={{gap:8}}>
+          <ThemedText type="defaultSemiBold">Shared registrations · {activeSeason.name}</ThemedText>
+          <ThemedText type="small">{members.filter(m=>m.is_regular).length-pairs.filter(p=>members.some(m=>m.profile_id===p.first_player&&m.is_regular)&&members.some(m=>m.profile_id===p.second_player&&m.is_regular)).length} regular registered seats</ThemedText>
+          {pairs.map(pair=><View key={pair.id} style={{gap:6}}>
+            <ThemedText type="defaultSemiBold">{memberName(pair.first_player)} & {memberName(pair.second_player)}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">One registration · combined season points</ThemedText>
+            {canRun&&activeSeason.status==='active'&&(unlinkPair===pair.id?<>
+              <ThemedText type="small">Remove the partnership? The two players will return to regular individual attendance. Available only before either player has been seated.</ThemedText>
+              <Button label="Confirm removal" variant="danger" disabled={!!busy} onPress={()=>unlinkShared(pair)}/>
+              <Button label="Cancel" variant="plain" disabled={!!busy} onPress={()=>setUnlinkPair(null)}/>
+            </>:<TextLink label="Remove shared registration" onPress={()=>setUnlinkPair(pair.id)} />)}
+          </View>)}
+        </InsetWell>}
+        {canRun && activeSeason?.status==='active' && currentSchedule && <SharedRegistrationSetup key={activeSeason.id}
+          available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
+          busy={!!busy} onCreate={addShared} />}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
@@ -2034,7 +2144,7 @@ export function LeagueDetail({
                   <ThemedText type="small" themeColor="textSecondary">
                     {[
                       theyOrganize && (hasPlayingRole ? 'Organizer' : 'Non-playing organizer'),
-                      member.is_regular && 'Regular player',
+                      member.is_regular && (pairs.some(p=>p.first_player===member.profile_id||p.second_player===member.profile_id)?'Shared registration':'Regular player'),
                       member.is_substitute && 'Substitute pool',
                     ].filter(Boolean).join(' · ')}
                   </ThemedText>

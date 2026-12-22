@@ -5,6 +5,8 @@ import { supabase } from './supabase';
  * the ranking formula lives — change it there, not here.
  */
 export type LeaderboardRow = {
+  shared_player_ids?: string[] | null;
+  shared_scores?: { label:string; first:number|null; second:number|null; combined:number }[];
   player_id: string;
   name: string | null;
   /**

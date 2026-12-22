@@ -431,4 +431,57 @@ begin
   raise notice '8 PASS  rearranging the tables notifies nobody';
 end $$;
 
+-- Draw rules are per meetup. An incomplete full-only draw must preserve the
+-- last successful draw and any offers made against it.
+do $$
+declare
+  s uuid := pg_temp.mk_league(6);
+  original jsonb;
+  before_moves jsonb;
+  t uuid;
+begin
+  perform pg_temp.drawn(s);
+  if pg_temp.table_sizes(s) <> array[3,3] then raise exception 'Unbalanced draw'; end if;
+  perform public.draw_session_with_rule(s,'pack');
+  if pg_temp.table_sizes(s) <> array[4,2] then raise exception 'Pack failed'; end if;
+  original := pg_temp.seating(s);
+  select id into t from public.matches where session_id=s and table_number=2;
+  perform public.change_sub_pool(s,'post',t);
+  begin
+    perform public.draw_session_with_rule(s,'full');
+    raise exception 'Incomplete draw accepted';
+  exception when raise_exception then
+    if sqlerrm not like 'Full tables need %' then raise; end if;
+  end;
+  if original <> pg_temp.seating(s) or not exists (
+    select from public.matches where id=t and pool_slots=1 and not needs_sub
+  ) or (select table_rule from public.league_sessions where id=s) <> 'pack' then
+    raise exception 'Rejected draw changed seating, rule or posts';
+  end if;
+
+  select jsonb_object_agg(m.id,jsonb_build_object('host',m.host_id,'public',m.needs_sub,
+    'players',(select jsonb_agg(player_id order by player_id) from public.match_players where match_id=m.id)))
+  into before_moves from public.matches m where session_id=s;
+  perform public.save_table_moves(s,before_moves,original);
+  if exists(select from public.matches where session_id=s and (pool_slots>0 or needs_sub)) then
+    raise exception 'Private moves left a post or published a seat';
+  end if;
+  perform public.set_session_attendance(s,'out');
+  begin
+    perform public.save_table_moves(s,before_moves,original);
+    raise exception 'Stale edit restored a canceled seat';
+  exception when raise_exception then
+    if sqlerrm not like 'Seating changed.%' then raise; end if;
+  end;
+  if pg_temp.table_of(s,pg_temp.organizer_of(s)) is not null then raise exception 'Seat restored'; end if;
+end $$;
+
+do $$
+declare s uuid := pg_temp.mk_league(8);
+begin
+  perform pg_temp.act_as(pg_temp.organizer_of(s));
+  perform public.draw_session_with_rule(s,'full');
+  if pg_temp.table_sizes(s) <> array[4,4] then raise exception 'Full draw failed'; end if;
+end $$;
+
 rollback;
