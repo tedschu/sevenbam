@@ -90,6 +90,7 @@ export function MatchDetailSheet({
   visible,
   onClose,
   onEdit,
+  isLeagueOrganizer,
   onEditMeetup,
   action,
   calendarSent,
@@ -115,6 +116,7 @@ export function MatchDetailSheet({
    * they are not allowed to use.
    */
   onEdit?: () => void;
+  isLeagueOrganizer: boolean;
   onEditMeetup?: () => void;
   /** The screen's seat control, so joining does not mean closing this first. */
   action?: ReactNode;
@@ -135,7 +137,10 @@ export function MatchDetailSheet({
    * would come back empty.
    */
   const [contact, setContact] = useState<Contact | null>(null);
-  const entitled = isHost || isSeated(match, userId);
+  const canEmail = match.session_id ? isLeagueOrganizer : isHost;
+  const entitled = match.session_id
+    ? !isLeagueOrganizer && isSeated(match, userId)
+    : isHost || isSeated(match, userId);
 
   useEffect(() => {
     if (!visible || !entitled) return;
@@ -184,7 +189,7 @@ export function MatchDetailSheet({
       ) : null}
 
       <SheetSection title="When">
-        <Text style={[text.bodyStrong, { color: colors.ink }]}>{formatFullWhen(match.date_time)}</Text>
+        <Text style={[text.bodyStrong, { color: colors.ink }]}>{formatFullWhen(match.date_time, match.time_zone)}</Text>
       </SheetSection>
 
       <SheetSection title="Where">
@@ -222,19 +227,12 @@ export function MatchDetailSheet({
           onAddToCalendar={onAddToCalendar}
         />
 
-        {/*
-          Writing to the table, for the host — placed here rather than in the footer
-          because it belongs to the list of people it reaches.
-
-          Hidden while the host is alone: pressing it would only report that nobody
-          has joined, which the roster above already says in rings.
-        */}
-        {isHost && taken > 1 ? (
+        {canEmail && match.players.some((player) => player.player_id !== userId) ? (
           <View style={{ marginTop: 14 }}>
             <EmailGroupButton
               label="Email players"
               gather={() => fetchMatchPlayerEmails(match.id)}
-              subject={`Mahjong at ${match.location} · ${formatWhen(match.date_time)}`}
+              subject={`Mahjong at ${match.location} · ${formatWhen(match.date_time, match.time_zone)}`}
               // The details are prefilled below a blank line, so the host writes
               // their update at the top of a message that already says which match
               // it is about. Recipients go in BCC — see openGroupEmail.
@@ -242,7 +240,7 @@ export function MatchDetailSheet({
                 '',
                 '',
                 '—',
-                formatFullWhen(match.date_time),
+                formatFullWhen(match.date_time, match.time_zone),
                 match.location,
                 match.location_detail ?? '',
               ]
@@ -258,9 +256,11 @@ export function MatchDetailSheet({
           fetched copy is still in hand. Clearing in the effect body would be a
           synchronous setState, which cascades a render. */}
       {entitled && contact && (contact.email || contact.phone) ? (
-        <SheetSection title={isHost ? 'What players see' : 'Reach the host'}>
+        <SheetSection title={match.session_id ? 'Reach the organizer' : isHost ? 'What players see' : 'Reach the host'}>
           <Text style={[text.meta, { color: colors.inkMuted }]}>
-            {isHost
+            {match.session_id
+              ? `${contact.name ?? 'The organizer'} is your contact for this meetup.`
+              : isHost
               ? 'Everyone seated at this match can see these, so they can reach you.'
               : `${contact.name ?? 'The host'} is running this match.`}
           </Text>

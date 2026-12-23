@@ -384,7 +384,7 @@ export default function MatchesScreen() {
           : { single: false, league: true }
     );
 
-  const ofChosenKind = matches.filter((m) => keepKind(m.league_id, kinds));
+  const ofChosenKind = matches.filter((m) => keepKind(m.session_id, kinds));
   const upcoming = ofChosenKind.filter((m) => !hasFinished(m, loadedAt));
   const past = ofChosenKind.filter((m) => hasFinished(m, loadedAt)).reverse();
 
@@ -415,7 +415,7 @@ export default function MatchesScreen() {
   const editingMatch = matches.find((match) => match.id === editingMatchId) ?? null;
 
   const mixed =
-    matches.some((m) => m.league_id === null) && matches.some((m) => m.league_id !== null);
+    matches.some((m) => m.session_id === null) && matches.some((m) => m.session_id !== null);
 
   const editMeetupFor = (item: Match) =>
     item.session_id && item.league_id && organizedLeagueIds.includes(item.league_id)
@@ -424,6 +424,7 @@ export default function MatchesScreen() {
 
   const rowFor = (item: Match) => (
     <MatchCard
+      isLeagueOrganizer={!!item.league_id && organizedLeagueIds.includes(item.league_id)}
       key={item.id}
       match={item}
       userId={userId ?? ''}

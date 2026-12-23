@@ -112,14 +112,3 @@ export const TimesOfDay: { key: TimeOfDay; label: string }[] = [
   { key: 'afternoon', label: 'Afternoon' },
   { key: 'evening', label: 'Evening' },
 ];
-
-/**
- * Which part of the day a match starts in, by the *device's* clock rather than
- * UTC — "evening" has to mean evening where the player is.
- */
-export function timeOfDayOf(date: Date): TimeOfDay {
-  const hour = date.getHours();
-  if (hour < 12) return 'morning';
-  if (hour < 17) return 'afternoon';
-  return 'evening';
-}

@@ -27,9 +27,9 @@ export const AllKinds: MatchKinds = { single: true, league: true };
  * last one would otherwise blank the screen with no way to tell why, and nobody
  * means "show me nothing".
  */
-export function keepKind(leagueId: string | null, kinds: MatchKinds) {
+export function keepKind(sessionId: string | null, kinds: MatchKinds) {
   if (kinds.single === kinds.league) return true;
-  return leagueId === null ? kinds.single : kinds.league;
+  return sessionId === null ? kinds.single : kinds.league;
 }
 
 /** The pair of chips, for any screen that lists matches of both kinds. */

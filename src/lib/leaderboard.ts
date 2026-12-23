@@ -39,18 +39,11 @@ export type LeaderboardRow = {
   score_updated_by_name: string | null;
 };
 
-/**
- * Standings ordered by total points, following NMJL practice where accumulated
- * hand values are what rankings are built on. Members who have not finished a
- * match yet come back with zeroes and sort to the bottom.
- */
+// The view returns only the signed-in player's non-league record.
 export async function fetchLeaderboard(): Promise<LeaderboardRow[]> {
   const { data, error } = await supabase
     .from('leaderboard')
-    .select('*')
-    .order('total_points', { ascending: false })
-    .order('wins', { ascending: false })
-    .order('name');
+    .select('*');
 
   if (error) throw error;
 

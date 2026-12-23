@@ -139,6 +139,7 @@ export type Database = {
           longitude: number | null
           season_id: string
           sequence: number
+          sub_location_preview: string | null
           time_zone: string | null
         }
         Insert: {
@@ -152,6 +153,7 @@ export type Database = {
           longitude?: number | null
           season_id: string
           sequence: number
+          sub_location_preview?: string | null
           time_zone?: string | null
         }
         Update: {
@@ -165,6 +167,7 @@ export type Database = {
           longitude?: number | null
           season_id?: string
           sequence?: number
+          sub_location_preview?: string | null
           time_zone?: string | null
         }
         Relationships: [
@@ -324,6 +327,7 @@ export type Database = {
           location_detail: string | null
           longitude: number | null
           needs_sub: boolean
+          open_to_guests: boolean
           notes: string | null
           session_id: string | null
           status: string | null
@@ -342,6 +346,7 @@ export type Database = {
           location_detail?: string | null
           longitude?: number | null
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null
@@ -360,6 +365,7 @@ export type Database = {
           location_detail?: string | null
           longitude?: number | null
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null
@@ -827,6 +833,8 @@ export type Database = {
         Returns: undefined
       }
       assert_leagues_have_a_successor: { Args: never; Returns: undefined }
+      can_read_match: { Args: { p_match_id: string }; Returns: boolean }
+      can_read_match_fields: { Args: { p_match_id: string; p_host_id: string; p_league_id: string | null }; Returns: boolean }
       cancel_league_session: { Args: { p_session_id: string }; Returns: number }
       delete_league: { Args: { p_league_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
@@ -852,7 +860,9 @@ export type Database = {
       is_league_member: { Args: { p_league: string }; Returns: boolean }
       is_league_organizer: { Args: { p_league: string }; Returns: boolean }
       join_league_with_token: { Args: { p_token: string }; Returns: string }
+      join_substitute_match: { Args: { p_match_id: string }; Returns: undefined }
       join_public_league: { Args: { p_league_id: string }; Returns: string }
+      league_invite_token: { Args: { p_league_id: string }; Returns: string | null }
       league_member_contacts: {
         Args: { p_league_id: string }
         Returns: {
@@ -891,6 +901,19 @@ export type Database = {
         Args: { p_open: boolean; p_session_id: string }
         Returns: number
       }
+      public_substitute_openings: {
+        Args: never
+        Returns: {
+          match_id: string
+          date_time: string
+          time_zone: string | null
+          location_preview: string | null
+          seats_left: number
+          supplies_provided: boolean | null
+        }[]
+      }
+      publish_session_subs: { Args: { p_session_id: string; p_location_preview: string }; Returns: number }
+      reset_league_invite: { Args: { p_league_id: string }; Returns: string }
       public_leagues: {
         Args: never
         Returns: {
