@@ -303,4 +303,43 @@ begin
   if not denied then raise exception 'Anonymous can query browse openings'; end if;
 end $$;
 reset role;
+-- A host can open one tagged pickup without publishing the league or its tables.
+do $$
+declare
+  host uuid := pg_temp.mk_user('Pickup host');
+  member_id uuid := pg_temp.mk_user('Pickup member');
+  guest uuid := pg_temp.mk_user('Pickup guest');
+  club uuid; game uuid;
+begin
+  insert into public.leagues(name,created_by) values('Private club',host) returning id into club;
+  insert into public.league_members(league_id,profile_id,role) values(club,member_id,'member');
+  perform pg_temp.act_as(host);
+  set local role authenticated;
+  insert into public.matches(host_id,league_id,date_time,location)
+    values(host,club,now()+interval '3 days','Cafe') returning id into game;
+  perform pg_temp.act_as(member_id);
+  if not exists(select from public.matches where id=game) then raise exception 'Member cannot see pickup'; end if;
+  insert into public.match_players(match_id,player_id) values(game,member_id);
+  perform pg_temp.act_as(guest);
+  if exists(select from public.matches where id=game) or public.can_read_match(game)
+    then raise exception 'Private pickup leaked'; end if;
+  begin
+    insert into public.match_players(match_id,player_id) values(game,guest);
+    raise exception 'Private pickup accepted guest';
+  exception when insufficient_privilege then null; end;
+  perform pg_temp.act_as(host);
+  update public.matches set open_to_guests=true where id=game;
+  perform pg_temp.act_as(guest);
+  if not exists(select from public.matches where id=game)
+    or (select count(*) from public.match_players where match_id=game)<>2
+    or exists(select from public.leagues where id=club)
+    then raise exception 'Wrong guest visibility'; end if;
+  insert into public.match_players(match_id,player_id) values(game,guest);
+  if public.is_league_member(club) then raise exception 'Guest gained membership'; end if;
+  reset role;
+  begin
+    update public.matches set open_to_guests=true where session_id is not null;
+    if found then raise exception 'Scheduled table opened as pickup'; end if;
+  exception when check_violation then null; end;
+end $$;
 rollback;

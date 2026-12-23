@@ -1,3 +1,7 @@
+-- A league tag controls the audience of an ad hoc game, never its scoring.
+alter table public.matches add column open_to_guests boolean not null default false,
+  add constraint guests_only_for_pickup check (not open_to_guests or session_id is null);
+
 -- League visibility is a database rule, not just a Browse filter. A substitute
 -- may read only the table they have actually joined; publishing an opening
 -- never grants SELECT on the underlying match or its roster.
@@ -26,7 +30,7 @@ language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.matches m where m.id = p_match_id
-      and public.can_read_match_fields(m.id, m.host_id, m.league_id)
+      and public.can_read_match_fields(m.id, m.host_id, case when not m.open_to_guests then m.league_id end)
   );
 $$;
 revoke all on function public.can_read_match(uuid) from public;
@@ -35,7 +39,7 @@ grant execute on function public.can_read_match(uuid) to anon, authenticated;
 drop policy if exists "Matches are viewable by everyone, demo games by demo profiles." on public.matches;
 drop policy if exists "Matches are viewable by everyone." on public.matches;
 create policy "Read public matches or your own league and table"
-  on public.matches for select using (public.can_read_match_fields(id, host_id, league_id));
+  on public.matches for select using (public.can_read_match_fields(id, host_id, case when not open_to_guests then league_id end));
 
 drop policy if exists "Match players are viewable by everyone." on public.match_players;
 create policy "Read players of a visible match"
@@ -58,8 +62,8 @@ $$;
 revoke all on function public.league_invite_token(uuid) from public, anon;
 grant execute on function public.league_invite_token(uuid) to authenticated;
 
--- Existing invite URLs remain valid; an organizer can rotate a link if it was
--- distributed too widely. An ordinary member cannot recover the new token.
+-- Old invite links stop working when an organizer resets the link.
+-- Only organizers can retrieve the new token.
 create or replace function public.reset_league_invite(p_league_id uuid)
 returns text
 language plpgsql security definer set search_path = ''
@@ -205,7 +209,9 @@ create policy "Users can take an ordinary or member seat"
   on public.match_players for insert
   with check (player_id = auth.uid() and exists (
     select 1 from public.matches m where m.id = match_players.match_id
-      and (m.league_id is null or public.is_league_member(m.league_id))
+      and ((m.session_id is null and (m.league_id is null or m.open_to_guests or public.is_league_member(m.league_id)))
+        or (m.session_id is not null and public.is_league_member(m.league_id)
+          and m.needs_sub and m.status='open' and m.date_time>now()))
   ));
 
 -- Drawn table hosts are randomly assigned, not the league's contact person.
@@ -250,3 +256,98 @@ as $$
     and mp.player_id <> auth.uid() and p.deleted_at is null
   order by p.name;
 $$;
+
+-- Rank the entire pickup table before selecting the signed-in player's results.
+create or replace view public.leaderboard
+with (security_invoker = true) as
+with scored as (
+  select
+    mp.match_id,
+    mp.player_id,
+    mp.score,
+    mp.score_updated_at,
+    mp.score_updated_by
+  from public.match_players mp
+  join public.matches m on m.id = mp.match_id
+  where m.session_id is null
+    and m.status = 'completed'
+    and mp.score is not null
+),
+placed as (
+  select
+    scored.*,
+    rank() over (partition by scored.match_id order by scored.score desc) as placement
+  from scored
+)
+select
+  p.id as player_id,
+  p.name,
+  count(placed.match_id)::int as games_played,
+  coalesce(sum(placed.score), 0)::int as total_points,
+  round(avg(placed.score), 1) as average_points,
+  count(*) filter (where placed.placement = 1)::int as wins,
+  round(avg(placed.placement), 2) as average_placement,
+  (p.deleted_at is not null) as deleted,
+  p.avatar_url,
+  max(placed.score_updated_at) as score_updated_at,
+  (array_agg(updater.name order by placed.score_updated_at desc nulls last))[1]
+    as score_updated_by_name
+from public.profiles p
+left join placed on placed.player_id = p.id
+left join public.profiles updater on updater.id = placed.score_updated_by
+where p.id = (select auth.uid())
+group by p.id, p.name, p.deleted_at, p.avatar_url
+having p.deleted_at is null or count(placed.match_id) > 0;
+
+-- League rankings include scheduled meetups only.
+create or replace view public.league_standings
+with (security_invoker = true) as
+with scored as (
+  select
+    m.league_id,
+    mp.match_id,
+    mp.player_id,
+    mp.score,
+    mp.score_updated_at,
+    mp.score_updated_by
+  from public.match_players mp
+  join public.matches m on m.id = mp.match_id
+  where m.status = 'completed'
+    and mp.score is not null
+    and m.session_id is not null
+),
+placed as (
+  select
+    scored.*,
+    rank() over (partition by scored.match_id order by scored.score desc) as placement
+  from scored
+)
+select
+  lm.league_id,
+  p.id as player_id,
+  p.name,
+  p.avatar_url,
+  count(placed.match_id)::int as games_played,
+  coalesce(sum(placed.score), 0)::int as total_points,
+  round(avg(placed.score), 1) as average_points,
+  count(*) filter (where placed.placement = 1)::int as wins,
+  round(avg(placed.placement), 2) as average_placement,
+  (p.deleted_at is not null) as deleted,
+  max(placed.score_updated_at) as score_updated_at,
+  (array_agg(updater.name order by placed.score_updated_at desc nulls last))[1]
+    as score_updated_by_name
+from public.league_members lm
+join public.profiles p on p.id = lm.profile_id
+left join placed
+  on placed.player_id = lm.profile_id
+ and placed.league_id = lm.league_id
+left join public.profiles updater on updater.id = placed.score_updated_by
+group by lm.league_id, p.id, p.name, p.avatar_url, p.deleted_at
+having p.deleted_at is null or count(placed.match_id) > 0;
+
+alter policy "Authenticated hosts can create one-off matches." on public.matches
+  with check (auth.uid()=host_id and session_id is null
+    and (league_id is null or public.is_league_member(league_id)));
+alter policy "Hosts can update their one-off matches." on public.matches
+  with check (auth.uid()=host_id and session_id is null
+    and (league_id is null or public.is_league_member(league_id)));

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, Text } from 'react-native';
+import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
 
 import { initialsOf } from '@/components/match-card';
 import { StandingRow, YourStandingCard } from '@/components/kit/cards';
@@ -145,7 +145,7 @@ export default function LeaderboardScreen() {
   });
   const [userId, setUserId] = useState<string | null>(null);
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
-  // null means every match, league or not. Leagues are picked by id.
+  // null means personal pickup results. Leagues are picked by id.
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [scopeChosen, setScopeChosen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,9 +165,10 @@ export default function LeaderboardScreen() {
       setLeagues(mine);
 
       // Default to the first league, because league standings are the ones with
-      // stakes. Falls back to everything for someone not in a league yet.
-      const scope = scopeChosen ? scopeId : (mine[0]?.id ?? null);
-      if (!scopeChosen) setScopeId(scope);
+      // stakes. Falls back to personal stats for someone not in a league yet.
+      const scope = scopeChosen && (scopeId === null || mine.some((l) => l.id === scopeId))
+        ? scopeId : (mine[0]?.id ?? null);
+      if (scope !== scopeId) setScopeId(scope);
 
       setRows(scope === null ? withRanks(await fetchLeaderboard()) : withRanks(await fetchLeagueStandings(scope)));
       setError(null);
@@ -203,7 +204,7 @@ export default function LeaderboardScreen() {
 
   // Only worth showing when there is more than one thing to pick between.
   const scopes: Scope[] = [
-    { id: null, label: 'All matches', tint: null },
+    { id: null, label: 'My stats', tint: null },
     ...leagues.map((league) => ({
       id: league.id,
       label: league.name,
@@ -225,23 +226,26 @@ export default function LeaderboardScreen() {
       />
 
       <TitleBlock
-        eyebrow={
+        eyebrow={!activeLeague ? 'Ad hoc games' :
           playedCount === 0
             ? 'No cards recorded'
-            : `${playedCount} ${playedCount === 1 ? 'member' : 'members'} playing`
+            : `${playedCount} ranked ${playedCount === 1 ? 'player' : 'players'}`
         }
-        title="Leaderboard"
+        title={activeLeague ? "Leaderboard" : "My stats"}
         subtitle={
-          activeLeague ? `${activeLeague.name}, by total points` : 'Every match, by total points'
+          activeLeague ? `${activeLeague.name}, by total points` : 'Your results from ad hoc games'
         }
       />
 
-      {/* One chip per league you are in, plus everything. Leagues you are not in
+      {/* One chip per league you are in, plus personal stats. Leagues you are not in
           are not offered, and RLS would not return them anyway. */}
       {scopes.length > 1 ? (
         <ScopeChips
           value={scopeId ?? 'all'}
           onChange={(next) => {
+            if (next === (scopeId ?? 'all')) return;
+            setRows([]);
+            setIsLoading(true);
             setScopeChosen(true);
             setScopeId(next === 'all' ? null : next);
           }}
@@ -257,6 +261,31 @@ export default function LeaderboardScreen() {
 
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} />
+      ) : !activeLeague ? (
+        mine && mine.games_played > 0 ? (
+          <Card gap={12}>
+            <Text style={[text.displaySm, { color: colors.ink }]}>{mine.total_points} points</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              {[
+                ['Games', mine.games_played],
+                ['Wins', mine.wins],
+                ['Avg. points', mine.average_points?.toFixed(1)],
+              ].map(([label, value]) => (
+                <View key={label}>
+                  <Text style={[text.meta, { color: colors.inkMuted }]}>{label}</Text>
+                  <Text style={[text.sectionTitle, { color: colors.ink }]}>{value}</Text>
+                </View>
+              ))}
+            </View>
+            <Text style={[text.caption, { color: colors.inkMuted }]}>
+              Scored ad hoc games count here, even when tagged with a league.
+            </Text>
+          </Card>
+        ) : !error ? (
+          <Text style={[text.body, { color: colors.inkMuted }]}>
+            Your stats will appear here after your first scored ad hoc game.
+          </Text>
+        ) : null
       ) : (
         <>
           {/* Hidden for somebody who is not in this scope at all — a standing card
@@ -312,7 +341,7 @@ export default function LeaderboardScreen() {
 
           {rows.some((row) => row.games_played > 0) ? (
             <Text style={[text.caption, { color: colors.inkMuted, textAlign: 'center' }]}>
-              Totals count finished matches with scores entered.
+              Totals count scored league meetups.
             </Text>
           ) : null}
         </>

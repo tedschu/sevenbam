@@ -13,7 +13,7 @@ export const SEATS_PER_MATCH = 4;
  * this join is about: the person in the seat, not the person who typed their
  * number in.
  */
-const MATCH_SELECT = `
+const BASE_MATCH_SELECT = `
   id, date_time, created_at, location, location_detail, notes, supplies_provided, status, host_id,
   needs_sub,
   latitude, longitude, time_zone, league_id, session_id, table_number,
@@ -22,13 +22,14 @@ const MATCH_SELECT = `
   players:match_players (player_id, score, profile:profiles!player_id (id, name, avatar_url))
 `;
 
+const MATCH_SELECT = `open_to_guests, ${BASE_MATCH_SELECT}`;
+
 export type Match = {
   id: string;
   date_time: string;
   /**
    * A league table whose organizer has opened its empty seats to people outside
-   * the league. Always false for a pick-up match, which is open to everyone by
-   * nature and needs no flag to say so.
+   * the league. Pickup games use open_to_guests instead.
    */
   needs_sub: boolean;
   /** When the match was proposed, which is what makes a card new rather than soon. */
@@ -45,14 +46,15 @@ export type Match = {
    */
   latitude: number | null;
   longitude: number | null;
-  /** The venue's IANA zone. Read by the notification sender, not by any screen. */
+  /** The venue's IANA zone. Used for display and notifications. */
   time_zone: string | null;
   notes: string | null;
   supplies_provided: boolean | null;
   status: string | null;
   host_id: string;
-  /** The league this counts toward, or null for a pick-up game. At most one. */
+  /** Optional league tag. Only scheduled sessions affect league standings. */
   league_id: string | null;
+  open_to_guests: boolean;
   /** Set only for tables produced by a league draw. */
   session_id: string | null;
   /** Which table of the session this is, when it came from a draw. */
@@ -162,20 +164,19 @@ export function isSeated(match: Match, userId: string) {
 /**
  * "Sat, Aug 8 · 6:30 pm CDT".
  *
- * The zone label comes from the viewer's own clock rather than a fixed string,
- * so it reads CDT through the summer and CST after the change, and stays true
- * for someone reading it from another timezone.
+ * Use the venue clock when known, otherwise the viewer's clock.
  */
-export function formatWhen(dateTime: string) {
+export function formatWhen(dateTime: string, timeZone?: string | null) {
   const date = new Date(dateTime);
 
   const day = date.toLocaleDateString(undefined, {
+    timeZone: timeZone ?? undefined,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
   });
 
-  return `${day} · ${formatTimeWithZone(date)}`;
+  return `${day} · ${formatTimeWithZone(date, timeZone)}`;
 }
 
 /**
@@ -189,17 +190,18 @@ export function formatWhen(dateTime: string) {
  * row this year is noise that earns its place exactly once — in December, when
  * January is a month away.
  */
-export function formatFullWhen(dateTime: string) {
+export function formatFullWhen(dateTime: string, timeZone?: string | null) {
   const date = new Date(dateTime);
 
   const day = date.toLocaleDateString(undefined, {
+    timeZone: timeZone ?? undefined,
     weekday: 'long',
     month: 'long',
     day: 'numeric',
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
   });
 
-  return `${day} · ${formatTimeWithZone(date)}`;
+  return `${day} · ${formatTimeWithZone(date, timeZone)}`;
 }
 
 /**
@@ -210,8 +212,9 @@ export function formatFullWhen(dateTime: string) {
  * formatToParts rather than a string replace, because it is specifically the
  * meridiem that wants lowercasing — locales without one simply have no such part.
  */
-function formatTimeWithZone(date: Date) {
+function formatTimeWithZone(date: Date, timeZone?: string | null) {
   return new Intl.DateTimeFormat(undefined, {
+    timeZone: timeZone ?? undefined,
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
@@ -223,8 +226,9 @@ function formatTimeWithZone(date: Date) {
 }
 
 /** "6:30 pm", for prefilling the time field when editing a match. */
-export function formatTimeOfDay(date: Date) {
+export function formatTimeOfDay(date: Date, timeZone?: string | null) {
   return new Intl.DateTimeFormat(undefined, {
+    timeZone: timeZone ?? undefined,
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
@@ -311,6 +315,7 @@ export type NewMatch = {
   notes: string | null;
   supplies_provided: boolean;
   league_id: string | null;
+  open_to_guests: boolean;
 };
 
 /**
@@ -328,36 +333,24 @@ export async function createMatch(hostId: string, match: NewMatch): Promise<stri
   return data.id;
 }
 
-/**
- * Upcoming pick-up matches, soonest first.
- *
- * League matches are deliberately excluded. Their seats are dealt by the draw
- * rather than claimed, so offering a Join button on one would be a lie — and a
- * non-member could take a seat in a league they are not in. They appear on the
- * league's own screen and in My Matches.
- */
+// Browse includes tagged pickups and scheduled tables explicitly recruiting subs.
 export async function fetchUpcomingMatches(globalView = false): Promise<Match[]> {
-  const query = supabase
-    .from('matches')
-    .select(MATCH_SELECT)
-    .in('status', ['open', 'full'])
-    .gte('date_time', new Date().toISOString())
-    .order('date_time');
+  const upcoming = <T extends string>(columns: T) => {
+    const query = supabase.from('matches').select(columns)
+      .in('status', ['open', 'full'])
+      .gte('date_time', new Date().toISOString())
+      .order('date_time');
+    return globalView ? query : query.or('session_id.is.null,needs_sub.eq.true');
+  };
 
-  // League tables are dealt rather than claimed, so they stay out of Browse —
-  // except the ones an organizer has opened to subs, which is exactly a league
-  // table asking to be claimed. The insert policy on `match_players` makes the
-  // matching exception, so the Join button here is not offering something the
-  // database will refuse.
-  //
-  // Global view lifts that, since a dealt table is precisely what an admin came
-  // to look at. Their Join buttons are a different question and are answered the
-  // same way they always were — by the insert policy, which has not changed and
-  // will still refuse a seat at a league they are not in.
-  const { data, error } = await (globalView
-    ? query
-    : query.or('league_id.is.null,needs_sub.eq.true'));
-
+  const { data, error } = await upcoming(MATCH_SELECT);
+  // An older database may lack both the openings RPC and the guest flag.
+  // Show only untagged pickups until the privacy migration is installed.
+  if (error?.code === '42703' && error.message.includes('open_to_guests')) {
+    const legacy = await upcoming(BASE_MATCH_SELECT).is('league_id', null);
+    if (legacy.error) throw legacy.error;
+    return (legacy.data ?? []).map(row => ({ ...row, open_to_guests: false })) as Match[];
+  }
   if (error) throw error;
   return (data ?? []) as Match[];
 }

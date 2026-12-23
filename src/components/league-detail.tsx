@@ -1,3 +1,5 @@
+import { shareInviteLink } from '@/lib/share-invite';
+import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -97,6 +99,7 @@ import {
 import { AppOrigin, changeNotice, changesBetween, type Change, type EventDetails } from '@/lib/change-notice';
 import {
   fetchLeagueMemberEmails,
+  fetchMatchPlayerEmails,
   fetchMeetupRecipientEmails,
   fetchLeagueOrganizerContact,
   fetchMyContact,
@@ -227,7 +230,30 @@ export function LeagueDetail({
   const scrollRef = useRef<ScrollView>(null);
   const scrollToEditor = useRef(false);
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [inviteFailed, setInviteFailed] = useState(false);
+  const inviteRequest = useRef(0);
+  const [manualCopy, setManualCopy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const resettingInvite = busy === 'invite';
+  const retryInvite = useCallback(() => {
+    const request = ++inviteRequest.current;
+    setInviteUrl(null);
+    setInviteFailed(false);
+    setManualCopy(false);
+    setCopied(false);
+    if (!canRun || !userId || resettingInvite) return;
+    fetchLeagueInviteToken(league.id).then(
+      (token) => { if (request === inviteRequest.current) setInviteUrl(inviteUrlFor(token)); },
+      () => { if (request === inviteRequest.current) setInviteFailed(true); }
+    );
+  }, [canRun, league.id, userId, resettingInvite]);
+
+  useFocusEffect(useCallback(() => {
+    retryInvite();
+    return () => { inviteRequest.current++; };
+  }, [retryInvite]));
+
   const [resetInviteConfirm, setResetInviteConfirm] = useState(false);
   const [subPrompt, setSubPrompt] = useState<{ sessionId: string; area: string } | null>(null);
   /** The league's name while an organizer is renaming it; null when not. */
@@ -634,34 +660,38 @@ export function LeagueDetail({
     }
   };
 
-  const shareInvite = async () => {
-    if (!canRun) return;
-    if (Platform.OS === 'web') {
-      await copyInvite();
-      return;
-    }
+  const copyInvite = async () => {
+    if (!canRun || !inviteUrl || resettingInvite) return;
     try {
-      const url = inviteUrlFor(await fetchLeagueInviteToken(league.id));
-      await Share.share({ message: url, url });
+      // Safari needs the write to start in the tap handler, before any network wait.
+      if (Platform.OS === 'web') {
+        await navigator.clipboard.writeText(inviteUrl);
+      } else if (!(await Clipboard.setStringAsync(inviteUrl))) {
+        setManualCopy(true);
+        return;
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      setManualCopy(true);
+    }
+  };
+
+  const shareInvite = async () => {
+    if (!canRun || !inviteUrl || resettingInvite) return;
+    if (Platform.OS === 'web') return copyInvite();
+    try {
+      await shareInviteLink(inviteUrl, Share.share);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not share the invite link.');
     }
   };
 
-  const copyInvite = async () => {
-    if (!canRun) return;
-    try {
-      await Clipboard.setStringAsync(inviteUrlFor(await fetchLeagueInviteToken(league.id)));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not copy the invite link.');
-    }
-  };
-
   const resetInvite = async () => {
     if (!canRun) return;
+    setInviteUrl(null);
+    setManualCopy(false);
     setBusy('invite');
     try {
       await resetLeagueInvite(league.id);
@@ -1157,7 +1187,9 @@ export function LeagueDetail({
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton icon="chevronLeft" accessibilityLabel="All leagues" onPress={onBack} />
           <View style={{ flex: 1 }} />
-          {canRun ? (
+          {canRun && inviteFailed ? (
+            <TextLink label="Retry invite link" onPress={retryInvite} />
+          ) : canRun && inviteUrl ? (
             <IconButton icon="share" accessibilityLabel="Share the invite link" onPress={shareInvite} />
           ) : null}
         </View>
@@ -1606,7 +1638,7 @@ export function LeagueDetail({
                   pills={pills}
                   title={`${session.sequence} · ${session.location}`}
                   meta={[
-                    formatWhen(session.date_time),
+                    formatWhen(session.date_time, session.time_zone),
                     isOrganizer && !canceled
                       ? `${here(session).going} in${
                           here(session).not_going > 0 ? ` · ${here(session).not_going} out` : ''
@@ -1712,6 +1744,15 @@ export function LeagueDetail({
                             {table.status === 'completed' ? <Pill label="Played" tone="neutral" /> : null}
                             {table.status === 'canceled' ? <Pill label="Canceled" tone="sub" /> : null}
                           </View>
+
+                          {isOrganizer && table.seats.some((seat) => seat.player_id !== userId) ? (
+                            <EmailGroupButton
+                              label="Email players"
+                              gather={() => fetchMatchPlayerEmails(table.id)}
+                              body={`\n\n—\n${formatWhen(session.date_time, session.time_zone)}\n${session.location}`}
+                              subject={`${league.name} · Table ${table.table_number ?? '—'} · ${formatWhen(session.date_time, session.time_zone)}`}
+                            />
+                          ) : null}
 
                           {table.seats.map((seat) => (
                             <View key={seat.player_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -2076,7 +2117,16 @@ export function LeagueDetail({
               ? 'Invites are disabled while this league is archived.'
               : 'Only organizers can copy the link. Anyone who receives a valid link can join, so share it with care.'}
           </ThemedText>
-          <Button variant="dark" label={copied ? 'Copied' : 'Copy invite link'} disabled={!canRun} onPress={copyInvite} />
+          {canRun && inviteFailed ? (
+            <TextLink label="Retry invite link" onPress={retryInvite} />
+          ) : (
+            <Button
+              variant="dark"
+              label={copied ? 'Copied' : canRun && !inviteUrl ? 'Loading invite link…' : 'Copy invite link'}
+              disabled={!canRun || !inviteUrl || resettingInvite}
+              onPress={copyInvite}
+            />
+          )}
           {canRun && resetInviteConfirm ? (
             <InsetWell>
               <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
@@ -2266,6 +2316,24 @@ export function LeagueDetail({
         />
       )}
       </ScreenScaffold>
+
+      {canRun && inviteUrl && manualCopy ? (
+        <Sheet visible onClose={() => setManualCopy(false)}>
+          <SheetHeader title="Copy invite link" onClose={() => setManualCopy(false)} />
+          <Text style={[designText.body, { color: designColors.ink }]}>
+            Automatic copying failed. Select the link below and choose Copy.
+          </Text>
+          <TextInput
+            accessibilityLabel="League invite link"
+            value={inviteUrl}
+            readOnly
+            selectTextOnFocus
+            multiline
+            style={[styles.input, { color: designColors.ink, borderColor: theme.rule }]}
+          />
+          <Button variant="dark" label="Done" onPress={() => setManualCopy(false)} />
+        </Sheet>
+      ) : null}
 
       {/* The same sheet My Matches opens, handed the whole meetup instead of one
           table. Keyed on the meetup so the drafts are rebuilt from what is

@@ -327,6 +327,7 @@ export type Database = {
           location_detail: string | null
           longitude: number | null
           needs_sub: boolean
+          open_to_guests: boolean
           notes: string | null
           session_id: string | null
           status: string | null
@@ -345,6 +346,7 @@ export type Database = {
           location_detail?: string | null
           longitude?: number | null
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null
@@ -363,6 +365,7 @@ export type Database = {
           location_detail?: string | null
           longitude?: number | null
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null

@@ -5,7 +5,7 @@ import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
 import { defaultFilters, type BrowseFilters, activeExtraCount } from '@/components/browse-filters';
 import { ProfileSetupBanner } from '@/components/profile-setup-banner';
 import { LeagueCard } from '@/components/league-card';
-import { MatchCard, initialsOf, matchDayKey, playersOf } from '@/components/match-card';
+import { MatchCard, initialsOf, playersOf } from '@/components/match-card';
 import { MatchSheet } from '@/components/match-sheet';
 import { dayKey, MonthCalendar, type CalendarDot } from '@/components/kit/calendar';
 import { CardHeading, NeedsSubCard, NoOpenSeatsCard } from '@/components/kit/cards';
@@ -22,6 +22,7 @@ import {
 import { colors, leagueEdge, text } from '@/constants/design';
 import { useGlobalView } from '@/hooks/use-global-view';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
+import { matchDayKey, matchesVenueTime } from '@/lib/venue-time';
 import { addMatchToCalendar, loadCalendarSent, recordCalendarSent } from '@/lib/calendar';
 import {
   coordinatesOf,
@@ -29,9 +30,7 @@ import {
   DistanceOptions,
   fetchDeviceLocation,
   milesBetween,
-  timeOfDayOf,
   type Coordinates,
-  type DayIndex,
   type DistanceMiles,
 } from '@/lib/geo';
 import {
@@ -47,7 +46,7 @@ import {
   SEATS_PER_MATCH,
   type Match,
 } from '@/lib/matches';
-import { fetchPublicLeagues, joinPublicLeague, type PublicLeague } from '@/lib/leagues';
+import { type MyLeague, fetchMyLeagues, fetchPublicLeagues, joinPublicLeague, type PublicLeague } from '@/lib/leagues';
 import { offerHomeScreenPrompt } from '@/hooks/use-home-screen-prompt';
 import { fetchMyBearings } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -91,9 +90,7 @@ function keep(match: Match, filters: BrowseFilters, from: Coordinates | null) {
   if (filters.openOnly && match.status !== 'open') return false;
   if (filters.suppliesOnly && !match.supplies_provided) return false;
 
-  const at = new Date(match.date_time);
-  if (filters.days.length > 0 && !filters.days.includes(at.getDay() as DayIndex)) return false;
-  if (filters.times.length > 0 && !filters.times.includes(timeOfDayOf(at))) return false;
+  if (!matchesVenueTime(match, filters)) return false;
 
   if (filters.distance !== null) {
     const miles = distanceFrom(from, match);
@@ -236,6 +233,7 @@ export default function BrowseMatchesScreen() {
   const [usingDeviceLocation, setUsingDeviceLocation] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [organizedLeagues, setOrganizedLeagues] = useState<MyLeague[]>([]);
   const [leagues, setLeagues] = useState<PublicLeague[]>([]);
   /**
    * The instant the cards' timing pills are measured against, captured when the
@@ -286,7 +284,7 @@ export default function BrowseMatchesScreen() {
       setUserId(user.id);
       const [upcoming, openings] = await Promise.all([
         fetchUpcomingMatches(globalView),
-        globalView ? Promise.resolve([]) : fetchSubstituteOpenings(),
+        globalView ? Promise.resolve([]) : fetchSubstituteOpenings().catch(() => []),
       ]);
       setMatches(upcoming);
       setSubstituteOpenings(openings);
@@ -295,7 +293,12 @@ export default function BrowseMatchesScreen() {
       setBearings(await fetchMyBearings(user.id));
       // Swallowed on purpose: a directory that fails to load should not take the
       // list of matches down with it.
-      setLeagues(await fetchPublicLeagues().catch(() => []));
+      const [directory, mine] = await Promise.all([
+        fetchPublicLeagues().catch(() => []),
+        fetchMyLeagues(user.id).catch(() => []),
+      ]);
+      setLeagues(directory);
+      setOrganizedLeagues(mine.filter((league) => league.role === 'organizer'));
       setCalendarSent(await loadCalendarSent(user.id));
       setLoadedAt(Date.now());
       setError(null);
@@ -431,17 +434,26 @@ export default function BrowseMatchesScreen() {
   // As with typed venues that have no coordinates, keep these openings visible.
   const visibleOpenings = substituteOpenings.filter((opening) => {
     if (filters.suppliesOnly && !opening.supplies_provided) return false;
-    const at = new Date(opening.date_time);
-    if (filters.days.length > 0 && !filters.days.includes(at.getDay() as DayIndex)) return false;
-    if (filters.times.length > 0 && !filters.times.includes(timeOfDayOf(at))) return false;
-    return true;
+    return matchesVenueTime(opening, filters);
   });
+  // The opening projection omits coordinates. Keep unlocated games in the
+  // list and calendar, but only claim proximity for games we can place.
+  const countingNearby = hasOrigin && filters.distance !== null;
+  const gameCount = countingNearby
+    ? visible.filter((match) => coordinatesOf(match) !== null).length
+    : visible.length + visibleOpenings.length;
+  const nearbyLabel = usingDeviceLocation && here ? 'near you' : bearings.town ? `near ${bearings.town}` : 'near you';
+
   const visibleLeagues = leagues.filter((league) => keepLeague(league, filters, origin));
 
   // Soonest first: the whole point of the section is the table you could still
   // get to.
   // Global view is for support, not an invitation into unpublished league tables.
-  const canBrowseJoin = (match: Match) => !(globalView && match.league_id && !isMember(match, userId ?? ''));
+  const canBrowseJoin = (match: Match) => {
+    // Private posts are claimed through the meetup, never a raw Browse insert.
+    if (match.session_id && !match.needs_sub) return false;
+    return !(globalView && match.league_id && !match.open_to_guests && !isMember(match, userId ?? ''));
+  };
   const wantsPlayer = (match: Match) => canBrowseJoin(match) && needsAPlayer(match, userId ?? '');
   const needsYou = visible
     .filter(wantsPlayer)
@@ -515,6 +527,7 @@ export default function BrowseMatchesScreen() {
     return (
       <MatchCard
         key={match.id}
+        isLeagueOrganizer={organizedLeagues.some((league) => league.id === match.league_id)}
         match={match}
         userId={userId ?? ''}
         distance={distanceFrom(origin, match)}
@@ -556,7 +569,7 @@ export default function BrowseMatchesScreen() {
         timeZone={opening.time_zone}
         edgeColor={colors.link}
         title={opening.location_preview || 'Location shared after joining'}
-        meta={formatWhen(opening.date_time)}
+        meta={formatWhen(opening.date_time, opening.time_zone)}
         pills={[{ label: 'Needs a sub', tone: 'sub' }]}
       />
       <Text style={[text.meta, { color: colors.inkMuted }]}>
@@ -579,11 +592,11 @@ export default function BrowseMatchesScreen() {
   }
 
   for (const opening of visibleOpenings) {
-    const key = dayKey(new Date(opening.date_time));
+    const key = matchDayKey(opening);
     (dotsByDay[key] ??= []).push({ color: colors.link });
   }
   const selectedDayOpenings = selectedDay
-    ? visibleOpenings.filter((opening) => dayKey(new Date(opening.date_time)) === dayKey(selectedDay))
+    ? visibleOpenings.filter((opening) => matchDayKey(opening) === dayKey(selectedDay))
     : [];
 
   const selectedDayMatches = selectedDay
@@ -619,10 +632,8 @@ export default function BrowseMatchesScreen() {
           eyebrow={greeting(bearings.name)}
           title="Find a table"
           subtitle={
-            needsYou.length + alsoOn.length + visibleOpenings.length > 0
-              ? `${needsYou.length + alsoOn.length + visibleOpenings.length} ${
-                  needsYou.length + alsoOn.length + visibleOpenings.length === 1 ? 'game' : 'games'
-                } coming up${bearings.town ? ` near ${bearings.town}` : ''}`
+            gameCount > 0
+              ? `${gameCount} ${gameCount === 1 ? 'game' : 'games'} coming up${countingNearby ? ` ${nearbyLabel}` : ''}`
               : undefined
           }
         />
@@ -795,7 +806,7 @@ export default function BrowseMatchesScreen() {
                           : undefined
                     }
                     venue={match.location}
-                    meta={[match.location_detail, formatTimeOfDay(new Date(match.date_time))]
+                    meta={[match.location_detail, formatTimeOfDay(new Date(match.date_time), match.time_zone)]
                       .filter(Boolean)
                       .join(' · ')}
                     players={playersOf(match)}
