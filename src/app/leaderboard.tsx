@@ -156,7 +156,7 @@ export default function LeaderboardScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (choice = selection.current) => {
     const id = ++request.current;
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -164,7 +164,6 @@ export default function LeaderboardScreen() {
         user ? fetchMyBearings(user.id) : null,
         user ? fetchMyLeagues(user.id, globalView) : [],
       ]);
-      const choice = selection.current;
       const league = choice && (choice.league === null || mine.some((l) => l.id === choice.league))
         ? choice.league : mine[0]?.id ?? null;
       const available = league ? await fetchSeasons(league) : [];
@@ -173,6 +172,8 @@ export default function LeaderboardScreen() {
           ?? available.find((s) => s.status === 'active') ?? available[0])?.id ?? null;
       const standings = league ? await fetchLeagueStandings(league, season) : await fetchLeaderboard();
       if (request.current !== id) return;
+      // Commit the selection with the chips so a failed switch keeps refresh in sync.
+      selection.current = choice;
       setUserId(user?.id ?? null);
       if (profile) setMe(profile);
       setLeagues(mine);
@@ -192,9 +193,8 @@ export default function LeaderboardScreen() {
   }, [globalView]);
 
   const choose = (league: string | null, season?: string | null) => {
-    selection.current = { league, season };
     setIsLoading(true);
-    void load();
+    void load({ league, season });
   };
 
   // Standings move whenever a host enters scores, so refetch on focus.

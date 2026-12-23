@@ -133,6 +133,8 @@ export function ScoreEntrySheet({
    */
   const footnote = () => {
     if (tables.length === 1) {
+      if (!complete.length) return 'Enter a whole number for every player to save the card.';
+      if (!changed.length) return 'Change a score to update the standings.';
       return isCorrection
         ? 'Saving replaces the recorded card. The standings update automatically.'
         : 'Saving records the card and marks the match completed. The standings update automatically.';

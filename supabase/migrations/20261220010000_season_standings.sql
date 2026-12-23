@@ -2,16 +2,15 @@
 alter table public.seasons add column count_substitutes boolean not null default true;
 alter table public.match_players add column substitute_seat boolean not null default false;
 
--- Capture the capacity in which someone took a seat. Dual-role regulars
--- substitute when they opted out of the draw, and guests have no membership.
--- For pre-migration cards, missing membership alone is ambiguous (a former
--- regular may have left), so retain the score unless we have positive evidence.
+-- Use the pool's eligibility rule for both new and historical seats.
+-- A missing membership means guest at insertion time. During backfill it
+-- could also mean a departed regular, so require confirmation in that case.
 create function sevenbam_private.is_sub_seat(p_match uuid, p_player uuid, backfill boolean)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((
-    select case when backfill then
-      r.status = 'confirmed' or (lm.is_substitute and not lm.is_regular)
-      else lm.is_regular is not true or a.status = 'out' end
+    select r.status = 'confirmed'
+      or (lm.is_substitute and (not lm.is_regular or a.status = 'out'))
+      or (not backfill and lm.profile_id is null)
     from public.matches m
     left join public.league_members lm on lm.league_id=m.league_id and lm.profile_id=p_player
     left join public.session_attendance a on a.session_id=m.session_id and a.profile_id=p_player

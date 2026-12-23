@@ -535,4 +535,38 @@ begin
   reset role;
 end $$;
 
+-- Compare the stored insert-time flag with the migration's backfill rule.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(3);
+  player uuid := pg_temp.mk_user('Late arrival');
+  l uuid;
+  t uuid;
+begin
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  select league_id into l from public.matches where id=t;
+  insert into public.league_members(league_id,profile_id,is_regular,is_substitute)
+    values(l,player,true,false);
+  insert into public.session_attendance(session_id,profile_id,status) values(meetup,player,'out');
+  insert into public.match_players(match_id,player_id) values(t,player);
+  if (select substitute_seat from public.match_players where match_id=t and player_id=player)
+    or sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Regular who arrived after opting out counted as a sub'; end if;
+
+  delete from public.match_players where match_id=t and player_id=player;
+  update public.league_members set is_substitute=true where league_id=l and profile_id=player;
+  insert into public.match_players(match_id,player_id) values(t,player);
+  if not (select substitute_seat from public.match_players where match_id=t and player_id=player)
+    or not sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Dual-role substitute classified incorrectly'; end if;
+
+  delete from public.league_members where league_id=l and profile_id=player;
+  if sevenbam_private.is_sub_seat(t,player,true) or not sevenbam_private.is_sub_seat(t,player,false)
+    then raise exception 'Only historical seats can belong to departed regulars'; end if;
+  insert into sevenbam_private.sub_replies(session_id,profile_id,status) values(meetup,player,'confirmed');
+  if not sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Confirmed historical substitute lost after departure'; end if;
+end $$;
+
 rollback;
