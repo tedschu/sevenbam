@@ -12,6 +12,7 @@ import { useState, useEffect } from 'react';
 import { Session } from '@supabase/supabase-js';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { PoolUpdatesProvider } from '@/components/pool-updates';
 import AppTabs from '@/components/app-tabs';
 import { HomeScreenSheet } from '@/components/home-screen-sheet';
 import { SetPasswordScreen } from '@/components/set-password-screen';
@@ -170,7 +171,11 @@ export default function TabLayout() {
       {session && session.user ? (
         // Ordered deliberately: a pending reset outranks the tabs, so the only way
         // past this screen is to set a password or explicitly decline.
-        recovering ? <SetPasswordScreen onDone={() => setRecovering(false)} /> : <AppTabs />
+        recovering ? <SetPasswordScreen onDone={() => setRecovering(false)} /> : (
+          <PoolUpdatesProvider key={session.user.id}>
+            <AppTabs />
+          </PoolUpdatesProvider>
+        )
       ) : (
         <LoginScreen />
       )}

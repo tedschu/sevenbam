@@ -15,6 +15,8 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
+import { renderPoolEmail } from './pool-email.ts';
+
 const ResendUrl = 'https://api.resend.com/emails';
 
 /** Enough to clear a normal evening's drop-outs, small enough to finish inside the timeout. */
@@ -26,8 +28,16 @@ const MaxAttempts = 5;
 const AppOrigin = Deno.env.get('APP_ORIGIN') ?? 'https://tschusters-team-mahjong.expo.app';
 
 type Pending = {
+  attempts: number;
   id: string;
-  kind: 'dropout' | 'match_full' | 'match_reopened';
+  kind: 'dropout' | 'match_full' | 'match_reopened' | 'pool';
+  pool_message: string | null;
+  deliverable?: boolean;
+  pool_event?: Parameters<typeof renderPoolEmail>[0]['event'];
+  pool_seats?: number | null;
+  organizer_claims?: Parameters<typeof renderPoolEmail>[0]['claims'];
+  organizer_releases?: Parameters<typeof renderPoolEmail>[0]['releases'];
+  remaining_posts?: number | null;
   recipient_name: string | null;
   recipient_email: string;
   subject_name: string | null;
@@ -56,6 +66,7 @@ const SwitchFor: Record<Pending['kind'], string> = {
   dropout: 'someone_drops_out',
   match_reopened: 'someone_drops_out',
   match_full: 'game_is_on',
+  pool: 'game_is_on',
 };
 
 /**
@@ -184,8 +195,7 @@ function subsAdvice(row: Pending) {
     `That leaves ${row.going} ${row.going === 1 ? 'person' : 'people'} across ` +
     `${row.expected_tables} ${row.expected_tables === 1 ? 'table' : 'tables'} — ` +
     `${seats} empty ${seats === 1 ? 'chair' : 'chairs'}. ` +
-    `You can open the meetup to subs from the league screen, which offers the short ` +
-    `tables to people outside the league.`
+    `Check the substitute pool on the league screen for available players and open seats.`
   );
 }
 
@@ -287,6 +297,23 @@ function composeMatchReopened(row: Pending) {
 }
 
 function compose(row: Pending) {
+  if (row.pool_message) {
+    return renderPoolEmail({
+      origin: AppOrigin,
+      settingsUrl: SettingsUrl,
+      greeting: greeting(row),
+      league: row.league_name ?? 'Your league',
+      message: row.pool_message,
+      sessionId: row.session_id,
+      event: row.pool_event,
+      seats: row.pool_seats,
+      claims: row.organizer_claims,
+      releases: row.organizer_releases,
+      remaining: row.remaining_posts,
+      day: formatDay(row.date_time, zoneOf(row)),
+      when: formatWhen(row.date_time, zoneOf(row)),
+    });
+  }
   switch (row.kind) {
     case 'match_full':
       return composeMatchFull(row);
@@ -298,7 +325,8 @@ function compose(row: Pending) {
 }
 
 async function send(apiKey: string, from: string, row: Pending) {
-  const { subject, text } = compose(row);
+  const email = compose(row);
+  const { subject, text } = email;
   const oneClick = oneClickUrl(row);
 
   // The visible link always points at the profile screen, which exists whatever
@@ -320,6 +348,7 @@ async function send(apiKey: string, from: string, row: Pending) {
       to: [row.recipient_email],
       subject,
       text: body,
+      ...('html' in email ? { html: email.html } : {}),
       ...(oneClick
         ? {
             headers: {
@@ -370,7 +399,23 @@ Deno.serve(async () => {
   // notices stuck behind it forever.
   for (const row of rows) {
     try {
-      await send(apiKey, from, row);
+      // Retire queued notices after a departure, opt-out or expired meetup.
+      // An earlier send in this batch may have taken long enough for
+      // another claim to replace the queued count. Recheck before sending.
+      let current = row;
+      if (row.pool_message) {
+        const { data, error } = await supabase.from('pending_notifications')
+          .select('*').eq('id', row.id).maybeSingle();
+        if (error) throw error;
+        if (!data) continue;
+        current = data as Pending;
+      }
+      if (current.pool_message && !current.deliverable) {
+        const { error } = await supabase.from('notification_outbox').delete().eq('id', row.id);
+        if (error) throw error;
+        continue;
+      }
+      await send(apiKey, from, current);
       await supabase
         .from('notification_outbox')
         .update({ sent_at: new Date().toISOString(), last_error: null })

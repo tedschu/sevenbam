@@ -224,15 +224,18 @@ export function Card({
   children,
   padding = 16,
   gap = 14,
+  onLayout,
   style,
 }: {
   children: React.ReactNode;
   padding?: number;
+  onLayout?: ViewProps['onLayout'];
   gap?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <View
+      onLayout={onLayout}
       style={[
         { backgroundColor: colors.surface, borderRadius: radius.card, padding, gap },
         shadow.card,
@@ -529,6 +532,7 @@ export function TabBarButton({
   label,
   isFocused,
   badge = false,
+  unread = 0,
   ...rest
 }: TabTriggerSlotProps & {
   icon: IconName;
@@ -539,6 +543,7 @@ export function TabBarButton({
   label: string;
   /** The dot that says this member has no name yet — see useNeedsProfileSetup. */
   badge?: boolean;
+  unread?: number;
 }) {
   const color = isFocused ? colors.link : colors.inkMuted;
 
@@ -549,7 +554,7 @@ export function TabBarButton({
       accessibilityState={{ selected: !!isFocused }}
       // Announced as well as drawn: a coloured dot says nothing to a screen
       // reader, and this one is the only prompt some members get.
-      accessibilityLabel={badge ? `${label} — setup needed` : label}
+      accessibilityLabel={unread ? `${label}, ${unread} ${unread === 1 ? 'meetup' : 'meetups'} with unread updates` : badge ? `${label} — setup needed` : label}
       style={{ flex: 1, alignItems: 'center', gap: 3 }}>
       {isFocused ? (
         <LinearGradient
@@ -569,7 +574,11 @@ export function TabBarButton({
       ) : null}
       <View>
         <Icon name={icon} size={24} color={color} strokeWidth={isFocused ? 2 : 1.8} />
-        {badge ? (
+        {unread > 0 ? (
+          <View style={{ position: 'absolute', top: -6, left: 17 }}>
+            <CountBadge count={unread} />
+          </View>
+        ) : badge ? (
           <View
             style={{
               position: 'absolute',
