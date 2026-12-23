@@ -84,6 +84,7 @@ export type LeagueMember = {
 };
 
 export type Season = {
+  count_substitutes: boolean;
   id: string;
   name: string;
   status: 'active' | 'complete';
@@ -106,6 +107,7 @@ export type LeagueSession = {
   unplayed_tables: number;
   /** True once any table has been played, at which point redrawing is refused. */
   played: boolean;
+  scored_tables: number;
   /** Recruitment remains on when a published table fills. */
   subs_open: number;
   subs_available: number;
@@ -415,7 +417,7 @@ export async function leaveLeague(leagueId: string, userId: string) {
 export async function fetchSeasons(leagueId: string): Promise<Season[]> {
   const { data, error } = await supabase
     .from('seasons')
-    .select('id, name, status')
+    .select('id, name, status, count_substitutes')
     .eq('league_id', leagueId)
     .order('created_at', { ascending: false });
 
@@ -423,10 +425,10 @@ export async function fetchSeasons(leagueId: string): Promise<Season[]> {
   return (data ?? []) as Season[];
 }
 
-export async function createSeason(leagueId: string, name: string): Promise<string> {
+export async function createSeason(leagueId: string, name: string, countSubstitutes: boolean): Promise<string> {
   const { data, error } = await supabase
     .from('seasons')
-    .insert({ league_id: leagueId, name: name.trim() })
+    .insert({ league_id: leagueId, name: name.trim(), count_substitutes: countSubstitutes })
     .select('id')
     .single();
 
@@ -434,10 +436,10 @@ export async function createSeason(leagueId: string, name: string): Promise<stri
   return data.id;
 }
 
-export async function renameSeason(seasonId: string, name: string) {
+export async function updateSeason(seasonId: string, name: string, countSubstitutes: boolean) {
   const { error } = await supabase
     .from('seasons')
-    .update({ name: name.trim() })
+    .update({ name: name.trim(), count_substitutes: countSubstitutes })
     .eq('id', seasonId);
 
   if (error) throw error;
@@ -463,6 +465,7 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       status: string | null;
       needs_sub: boolean | null;
     }[];
+    const scored = matches.filter((match) => match.status === 'completed').length;
     return {
       id: row.id,
       sequence: row.sequence,
@@ -477,7 +480,8 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       subs_available: matches.filter((match) => match.needs_sub && match.status === 'open').length,
       tables: matches.length,
       unplayed_tables: matches.filter((match) => match.status === 'open' || match.status === 'full').length,
-      played: matches.some((match) => match.status === 'completed'),
+      played: scored > 0,
+      scored_tables: scored,
       subs_open: matches.filter((match) => match.needs_sub && (match.status === 'open' || match.status === 'full')).length,
     };
   });
@@ -695,11 +699,9 @@ export async function joinLeagueWithToken(token: string): Promise<string> {
   return data as string;
 }
 
-export async function fetchLeagueStandings(leagueId: string): Promise<LeagueStanding[]> {
-  const { data, error } = await supabase
-    .from('league_standings')
-    .select('*')
-    .eq('league_id', leagueId)
+export async function fetchLeagueStandings(leagueId: string, seasonId: string | null): Promise<LeagueStanding[]> {
+  const query = supabase.from('season_standings').select('*').eq('league_id', leagueId);
+  const { data, error } = await (seasonId ? query.eq('season_id', seasonId) : query.is('season_id', null))
     .order('total_points', { ascending: false })
     .order('wins', { ascending: false })
     .order('name');

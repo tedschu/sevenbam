@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, Text } from 'react-native';
 
 import { initialsOf } from '@/components/match-card';
@@ -19,7 +19,7 @@ import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 import { fetchMyBearings } from '@/lib/profile';
 
 import { fetchLeaderboard, type LeaderboardRow } from '@/lib/leaderboard';
-import { fetchLeagueStandings, fetchMyLeagues, type MyLeague } from '@/lib/leagues';
+import { fetchLeagueStandings, fetchMyLeagues, fetchSeasons, type Season, type MyLeague } from '@/lib/leagues';
 import { supabase } from '@/lib/supabase';
 
 const AppMark = require('@/assets/images/app-mark.png');
@@ -37,7 +37,8 @@ function withRanks<T extends LeaderboardRow>(rows: T[]): (T & { rank: number })[
   let lastPoints: number | null = null;
   let lastRank = 0;
 
-  return rows.map((row, index) => {
+  // Unplayed rows have zero points and must follow even negative scores.
+  return [...rows].sort((a, b) => Number(!a.games_played) - Number(!b.games_played)).map((row, index) => {
     if (row.total_points !== lastPoints) {
       lastRank = index + 1;
       lastPoints = row.total_points;
@@ -147,48 +148,60 @@ export default function LeaderboardScreen() {
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
   // null means every match, league or not. Leagues are picked by id.
   const [scopeId, setScopeId] = useState<string | null>(null);
-  const [scopeChosen, setScopeChosen] = useState(false);
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [seasonId, setSeasonId] = useState<string | null>(null);
+  const selection = useRef<{ league: string | null; season?: string | null } | null>(null);
+  const request = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (choice = selection.current) => {
+    const id = ++request.current;
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
+      const { data: { user } } = await supabase.auth.getUser();
+      const [profile, mine] = await Promise.all([
+        user ? fetchMyBearings(user.id) : null,
+        user ? fetchMyLeagues(user.id, globalView) : [],
+      ]);
+      const league = choice && (choice.league === null || mine.some((l) => l.id === choice.league))
+        ? choice.league : mine[0]?.id ?? null;
+      const available = league ? await fetchSeasons(league) : [];
+      const season = choice?.league === league && choice.season === null ? null
+        : (available.find((s) => s.id === choice?.season)
+          ?? available.find((s) => s.status === 'active') ?? available[0])?.id ?? null;
+      const standings = league ? await fetchLeagueStandings(league, season) : await fetchLeaderboard();
+      if (request.current !== id) return;
+      // Commit the selection with the chips so a failed switch keeps refresh in sync.
+      selection.current = choice;
       setUserId(user?.id ?? null);
-      if (user) setMe(await fetchMyBearings(user.id));
-
-      const mine = user ? await fetchMyLeagues(user.id, globalView) : [];
+      if (profile) setMe(profile);
       setLeagues(mine);
-
-      // Default to the first league, because league standings are the ones with
-      // stakes. Falls back to everything for someone not in a league yet.
-      const scope = scopeChosen ? scopeId : (mine[0]?.id ?? null);
-      if (!scopeChosen) setScopeId(scope);
-
-      setRows(scope === null ? withRanks(await fetchLeaderboard()) : withRanks(await fetchLeagueStandings(scope)));
+      setScopeId(league);
+      setSeasons(available);
+      setSeasonId(season);
+      setRows(withRanks(standings));
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load the standings.');
+      if (request.current === id) {
+        setRows([]);
+        setError(cause instanceof Error ? cause.message : 'Could not load the standings.');
+      }
+    } finally {
+      if (request.current === id) setIsLoading(false);
     }
-  }, [scopeChosen, scopeId, globalView]);
+  }, [globalView]);
+
+  const choose = (league: string | null, season?: string | null) => {
+    setIsLoading(true);
+    void load({ league, season });
+  };
 
   // Standings move whenever a host enters scores, so refetch on focus.
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-
-      (async () => {
-        await load();
-        if (active) setIsLoading(false);
-      })();
-
-      return () => {
-        active = false;
-      };
+      void load();
+      return () => { request.current++; };
     }, [load])
   );
 
@@ -228,7 +241,7 @@ export default function LeaderboardScreen() {
         eyebrow={
           playedCount === 0
             ? 'No cards recorded'
-            : `${playedCount} ${playedCount === 1 ? 'member' : 'members'} playing`
+            : `${playedCount} ranked ${playedCount === 1 ? 'player' : 'players'}`
         }
         title="Leaderboard"
         subtitle={
@@ -241,16 +254,33 @@ export default function LeaderboardScreen() {
       {scopes.length > 1 ? (
         <ScopeChips
           value={scopeId ?? 'all'}
-          onChange={(next) => {
-            setScopeChosen(true);
-            setScopeId(next === 'all' ? null : next);
-          }}
+          onChange={(next) => choose(next === 'all' ? null : next)}
           options={scopes.map((scope) => ({
             value: scope.id ?? 'all',
             label: scope.label,
             dotColor: scope.tint ?? undefined,
           }))}
         />
+      ) : null}
+
+      {activeLeague && seasons.length > 0 ? (
+        <>
+          <ScopeChips
+            value={seasonId ?? 'all'}
+            onChange={(next) => choose(activeLeague.id, next === 'all' ? null : next)}
+            options={[
+              ...seasons.map((season) => ({ value: season.id, label: season.name })),
+              { value: 'all', label: 'All seasons' },
+            ]}
+          />
+          <Text style={[text.meta, { color: colors.inkMuted }]}>
+            {seasonId
+              ? seasons.find((s) => s.id === seasonId)?.count_substitutes
+                ? 'Substitute scores count this season.'
+                : 'Substitute scores are excluded this season.'
+              : 'Includes one-off league matches and follows each season’s scoring rules.'}
+          </Text>
+        </>
       ) : null}
 
       {error ? <Text style={[text.meta, { color: colors.danger }]}>{error}</Text> : null}
@@ -306,7 +336,7 @@ export default function LeaderboardScreen() {
             </Card>
           ) : (
             <Text style={[text.meta, { color: colors.inkMuted, textAlign: 'center' }]}>
-              No members yet.
+              No eligible players yet.
             </Text>
           )}
 

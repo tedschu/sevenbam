@@ -107,6 +107,7 @@ begin
   -- One completed table must preserve its historical venue and scores.
   select jsonb_agg(jsonb_build_object('player_id', player_id, 'score', 10))
     into v_card from public.match_players where match_id = v_other;
+  update public.matches set date_time=now() - interval '1 hour' where id=v_other;
   perform public.enter_match_scores(v_other, v_card);
   -- A seated outside substitute receives the organizer's change notice.
   delete from public.match_players where match_id = v_table and player_id = (
@@ -116,7 +117,7 @@ begin
   insert into public.match_players(match_id, player_id) values (v_table, v_sub);
   insert into public.matches(host_id, date_time, location)
     values (v_host, v_date, 'Pick-up venue') returning id into v_pickup;
-  insert into meetup_fixture values (v_session, v_org, v_host, v_table, v_other, v_sub, v_pickup, v_date);
+  insert into meetup_fixture values (v_session, v_org, v_host, v_table, v_other, v_sub, v_pickup, now() - interval '1 hour');
 end $$;
 
 grant select on meetup_fixture to authenticated;

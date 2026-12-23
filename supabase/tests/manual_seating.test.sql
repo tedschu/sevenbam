@@ -391,6 +391,8 @@ begin
   select id into v_match from public.matches where session_id = v_session limit 1;
 
   perform pg_temp.act_as(v_org);
+  update public.league_sessions set date_time=now() - interval '1 hour' where id=v_session;
+  update public.matches set date_time=now() - interval '1 hour' where session_id=v_session;
   perform public.enter_match_scores(
     v_match,
     (select jsonb_agg(jsonb_build_object('player_id', mp.player_id, 'score', 25))
