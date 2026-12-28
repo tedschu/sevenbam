@@ -67,7 +67,7 @@ import {
   fetchLeagueFootprint,
   fetchLeagueMembers,
   fetchSeasons,
-  renameSeason,
+  updateSeason,
   fetchSessions,
   fetchSessionSeasonId,
   fetchSessionTables,
@@ -274,7 +274,7 @@ export function LeagueDetail({
    * The season being named: a new one (no id) or the one on screen. Null when the
    * form is closed.
    */
-  const [seasonDraft, setSeasonDraft] = useState<{ id: string | null; name: string } | null>(null);
+  const [seasonDraft, setSeasonDraft] = useState<{ id: string | null; name: string; count_substitutes: boolean } | null>(null);
   /** Local so the notice goes the instant it is answered. See showRoleNotice. */
   const [roleNoticeDismissed, setRoleNoticeDismissed] = useState(false);
 
@@ -748,6 +748,7 @@ export function LeagueDetail({
   const saveSeason = async () => {
     if (!seasonDraft) return;
     const name = seasonDraft.name.trim();
+    const { count_substitutes } = seasonDraft;
     if (!name) {
       setError('A season needs a name.');
       return;
@@ -755,11 +756,11 @@ export function LeagueDetail({
     setBusy('season');
     try {
       if (seasonDraft.id) {
-        await renameSeason(seasonDraft.id, name);
-        setSeasons(seasons.map((season) => (season.id === seasonDraft.id ? { ...season, name } : season)));
+        await updateSeason(seasonDraft.id, name, count_substitutes);
+        setSeasons(seasons.map((season) => (season.id === seasonDraft.id ? { ...season, name, count_substitutes } : season)));
       } else {
-        const id = await createSeason(league.id, name);
-        setSeasons([{ id, name, status: 'active' }, ...seasons]);
+        const id = await createSeason(league.id, name, count_substitutes);
+        setSeasons([{ id, name, count_substitutes, status: 'active' }, ...seasons]);
         setSeasonId(id);
       }
       setSeasonDraft(null);
@@ -1179,7 +1180,7 @@ export function LeagueDetail({
    * A meetup that has been and gone. Answering for last Tuesday is not a thing
    * anybody needs to do, and the row says so by simply not offering it.
    */
-  const isPast = (session: LeagueSession) => new Date(session.date_time) < new Date(loadedAt);
+  const isPast = (session: LeagueSession) => Date.parse(session.date_time) <= loadedAt;
 
   /**
    * The soonest meetup still to come, for prefilling a message to the members —
@@ -1359,15 +1360,15 @@ export function LeagueDetail({
           {canRun && activeSeason && !seasonDraft ? (
             <TextLink
               icon="pencil"
-              label="Rename"
-              onPress={() => setSeasonDraft({ id: activeSeason.id, name: activeSeason.name })}
+              label="Edit season"
+              onPress={() => setSeasonDraft(activeSeason)}
             />
           ) : null}
           {canRun && !seasonDraft ? (
             <TextLink
               icon="plus"
               label="New season"
-              onPress={() => setSeasonDraft({ id: null, name: `Season ${seasons.length + 1}` })}
+              onPress={() => setSeasonDraft({ id: null, count_substitutes: true, name: `Season ${seasons.length + 1}` })}
             />
           ) : null}
         </View>
@@ -1385,6 +1386,20 @@ export function LeagueDetail({
               placeholderTextColor={designColors.placeholder}
               style={formFieldInput}
             />
+            <Text style={formFieldLabel}>SUBSTITUTE SCORES</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[true, false].map((count) => (
+                <FilterChip
+                  key={String(count)}
+                  label={count ? 'Count in standings' : 'Exclude'}
+                  selected={seasonDraft.count_substitutes === count}
+                  onPress={() => setSeasonDraft({ ...seasonDraft, count_substitutes: count })}
+                />
+              ))}
+            </View>
+            <ThemedText type="small">
+              Applies to all results this season. Every score stays on the table card and in All matches.
+            </ThemedText>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
                 variant="soft"
@@ -1395,7 +1410,7 @@ export function LeagueDetail({
               />
               <GradientButton
                 size="md"
-                label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save name' : 'Add season'}
+                label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save season' : 'Add season'}
                 busy={busy === 'season'}
                 onPress={saveSeason}
                 style={{ flex: 1 }}
@@ -1642,8 +1657,10 @@ export function LeagueDetail({
              * scores.
              */
             const canceled = Boolean(session.canceled_at);
-            const pills: PillSpec[] = canceled ? [{ label: 'Canceled', tone: 'sub' }] : session.played
-              ? [{ label: 'Played', tone: 'neutral' }]
+            const partial = session.played && session.unplayed_tables > 0;
+            const pills: PillSpec[] = canceled ? [{ label: 'Canceled', tone: 'sub' }]
+              : partial ? [{ label: 'Partially scored', tone: 'sub' }]
+              : session.played ? [{ label: 'Completed', tone: 'neutral' }]
               : isPast(session) && drawn
                 ? [{ label: 'Scores needed', tone: 'sub' }]
                 : [];
@@ -1711,7 +1728,7 @@ export function LeagueDetail({
                     }}>
                     <ThemedText type="label" style={{ color: designColors.link }}>
                       {session.tables} {session.tables === 1 ? 'table' : 'tables'} drawn
-                      {session.played ? ' · played' : ''}
+                      {session.played ? ` · ${session.scored_tables} scored` : ''}
                     </ThemedText>
                     {busy === `seating-${session.id}` ? (
                       <ActivityIndicator size="small" />
@@ -1908,15 +1925,11 @@ export function LeagueDetail({
 
                 {canScore ? (
                   session.played ? (
-                    /* `played` is true once *any* table is recorded, so a meetup
-                       with three cards in and one outstanding says "Edit scores" —
-                       which is right: the sheet opens on the three that are filled
-                       and the one that is not. */
                     <Button
                       variant="outline"
                       size="md"
                       icon="scores"
-                      label="Edit scores"
+                      label={partial ? 'Finish scoring' : 'Edit scores'}
                       busy={busy === `scores-${session.id}`}
                       onPress={() => openScoring(session)}
                     />
