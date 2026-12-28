@@ -41,6 +41,14 @@ npm run web
 `.env.local` points at the local stack by default; the production values are
 commented out in the same file.
 
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) before opening a pull request. It applies to people
+and coding agents alike: one feature per pull request, no stacking more than one
+layer, migrations timestamped after the newest with a test alongside, and product
+questions listed rather than decided. Every pull request runs lint, the type check
+and the SQL suites against a local Supabase stack, and should pass before merging.
+
 ## Layout
 
 | Path | What is in it |
