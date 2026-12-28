@@ -3,7 +3,7 @@ import { organizerAttendance } from '@/lib/organizer-attendance';
 import { shareInviteLink } from '@/lib/share-invite';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import * as Clipboard from 'expo-clipboard';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +17,7 @@ import {
   View,
 } from 'react-native';
 
+import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
 import { ContactRows } from '@/components/contact-rows';
@@ -97,7 +98,6 @@ import {
   publishSessionSubs,
   setAttendance,
   type Availability,
-  type SessionAttendance,
 } from '@/lib/attendance';
 import { AppOrigin, changeNotice, changesBetween, type Change, type EventDetails } from '@/lib/change-notice';
 import {
@@ -178,7 +178,7 @@ async function fetchSeasonMeetups(seasonId: string, userId: string) {
     userId
   ).catch(() => null);
 
-  return { sessions, attendance };
+  return { season: seasonId, sessions, attendance };
 }
 
 /**
@@ -234,7 +234,17 @@ export function LeagueDetail({
   const [seasonId, setSeasonId] = useState<string | null>(poolTarget?.season_id ?? null);
   const { acknowledge } = usePoolUpdates();
   const pendingNotice = useRef(poolTarget);
-  const [sessions, setSessions] = useState<LeagueSession[]>([]);
+  // A season switch must never pair the new standings link with the old draw.
+  const [schedule, setSchedule] = useState<Awaited<ReturnType<typeof fetchSeasonMeetups>> | null>(null);
+  const currentSchedule = schedule?.season === seasonId ? schedule : null;
+  const sessions = currentSchedule?.sessions ?? [];
+  const attendance = currentSchedule?.attendance;
+  const offsets = useRef<Record<string, number>>({});
+  const jumpTo = (key: string) => {
+    const y = offsets.current[key];
+    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 12) });
+  };
+  const [leagueLoaded, setLeagueLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -309,12 +319,6 @@ export function LeagueDetail({
   const [noticeEvent, setNoticeEvent] = useState<EventDetails | null>(null);
   const [noticeCanceled, setNoticeCanceled] = useState(false);
   /**
-   * Availability for the meetups on screen, keyed by meetup. Loaded alongside them
-   * rather than folded into `fetchSessions`, because the counts come from a view
-   * over the whole roster and "what did I say" is one row of another table.
-   */
-  const [attendance, setAttendance_] = useState<Record<string, SessionAttendance> | null>({});
-  /**
    * The instant "has this meetup been and gone" is measured against. Captured when
    * the screen loads rather than read while rendering, which the React compiler
    * refuses outright — the same reason `loadedAt` exists on My Matches.
@@ -385,6 +389,7 @@ export function LeagueDetail({
         fetchLeagueMembers(league.id),
         fetchSeasons(league.id),
       ]);
+      setLeagueLoaded(true);
       setMembers(roster);
       setSeasons(found);
       setLoadedAt(Date.now());
@@ -462,9 +467,8 @@ export function LeagueDetail({
         if (season) {
           try {
             const found = await fetchSeasonMeetups(season, userId);
-            if (active) {
-              setSessions(found.sessions);
-              setAttendance_(found.attendance);
+            if (active && seasonIdRef.current === season) {
+              setSchedule(found);
             }
           } catch {
             // Keep the meetups already shown.
@@ -494,8 +498,7 @@ export function LeagueDetail({
     (async () => {
       if (!seasonId) {
         if (active) {
-          setSessions([]);
-          setAttendance_({});
+          setSchedule(null);
         }
         return;
       }
@@ -503,8 +506,7 @@ export function LeagueDetail({
       try {
         const found = await fetchSeasonMeetups(seasonId, userId);
         if (active) {
-          setSessions(found.sessions);
-          setAttendance_(found.attendance);
+          setSchedule(found);
         }
       } catch (cause) {
         if (active) {
@@ -521,8 +523,8 @@ export function LeagueDetail({
   const reloadSessions = useCallback(async () => {
     if (!seasonId) return;
     const found = await fetchSeasonMeetups(seasonId, userId);
-    setSessions(found.sessions);
-    setAttendance_(found.attendance);
+    if (seasonIdRef.current !== seasonId) return;
+    setSchedule(found);
   }, [seasonId, userId]);
 
   /**
@@ -745,23 +747,26 @@ export function LeagueDetail({
    * starts as "Season N", which is what every season used to be called, so saving
    * without typing anything gives the old behaviour.
    */
-  const saveSeason = async () => {
-    if (!seasonDraft) return;
-    const name = seasonDraft.name.trim();
-    const { count_substitutes } = seasonDraft;
+  const firstSeason = { id: null, name: 'Season 1', count_substitutes: true };
+  const saveSeason = async (draft: NonNullable<typeof seasonDraft>) => {
+    const name = draft.name.trim();
+    const { count_substitutes } = draft;
     if (!name) {
       setError('A season needs a name.');
       return;
     }
     setBusy('season');
     try {
-      if (seasonDraft.id) {
-        await updateSeason(seasonDraft.id, name, count_substitutes);
-        setSeasons(seasons.map((season) => (season.id === seasonDraft.id ? { ...season, name, count_substitutes } : season)));
+      if (draft.id) {
+        await updateSeason(draft.id, name, count_substitutes);
+        setSeasons(seasons.map((season) => (season.id === draft.id ? { ...season, name, count_substitutes } : season)));
       } else {
         const id = await createSeason(league.id, name, count_substitutes);
         setSeasons([{ id, name, count_substitutes, status: 'active' }, ...seasons]);
+        stopEditing();
+        setIsAddingSession(false);
         setSeasonId(id);
+        scrollRef.current?.scrollTo({ y: 0 });
       }
       setSeasonDraft(null);
       setError(null);
@@ -838,6 +843,7 @@ export function LeagueDetail({
       setSessionRepeat('once');
       setSessionUntil('');
       await reloadSessions();
+      scrollRef.current?.scrollTo({ y: 0 });
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add those meetups.');
@@ -896,8 +902,7 @@ export function LeagueDetail({
         const session = found.sessions.find((item) => item.id === requestedMeetup);
         if (!session || session.canceled_at) throw new Error('This meetup is no longer editable.');
         setSeasonId(targetSeason);
-        setSessions(found.sessions);
-        setAttendance_(found.attendance);
+        setSchedule(found);
         startEditing(session);
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not open that meetup.');
@@ -1187,8 +1192,14 @@ export function LeagueDetail({
    * a change of plan is the commonest thing an organizer writes about. Drawn from
    * the season on screen, which is the one they are looking at.
    */
-  const nextSession =
-    sessions.find((session) => !session.canceled_at && new Date(session.date_time) >= new Date()) ?? null;
+  const chronological = [...sessions].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time));
+  const nextSession = chronological.find(session => !session.canceled_at && !isPast(session)) ?? null;
+  const scoresDue = chronological.filter(session =>
+    !session.canceled_at && isPast(session) && session.unplayed_tables > 0
+  );
+  const openStandings = () => {
+    if (seasonId) router.push({ pathname: '/leaderboard', params: { league: league.id, season: seasonId } });
+  };
 
   return (
     <>
@@ -1204,7 +1215,7 @@ export function LeagueDetail({
           {canRun && inviteFailed ? (
             <TextLink label="Retry invite link" onPress={retryInvite} />
           ) : canRun && inviteUrl ? (
-            <IconButton icon="share" accessibilityLabel="Share the invite link" onPress={shareInvite} />
+            <TextLink icon="share" label={copied ? 'Copied' : Platform.OS === 'web' ? 'Copy invite link' : 'Invite players'} onPress={shareInvite} />
           ) : null}
         </View>
 
@@ -1221,61 +1232,49 @@ export function LeagueDetail({
           small
         />
 
-        {canRun && leagueNameDraft === null ? (
-          <TextLink
-            icon="pencil"
-            label="Rename league"
-            onPress={() => setLeagueNameDraft(league.name)}
-            style={{ alignSelf: 'flex-start' }}
+        {canRun && activeSeason && currentSchedule ? (
+          <OrganizerDashboard
+            season={activeSeason.name}
+            next={nextSession}
+            attendance={nextSession ? organizerAttendance(attendance?.[nextSession.id], nextSession.pool, regulars) : undefined}
+            scoresDue={scoresDue}
+            tint={tint}
+            manage={() => nextSession && jumpTo(nextSession.id)}
+            draw={draw}
+            scoring={openScoring}
+            busy={busy}
+            schedule={isAddingSession || editingSession ? undefined : () => {
+              scrollToEditor.current = true;
+              setIsAddingSession(true);
+            }}
+            standings={openStandings}
           />
-        ) : null}
-        {leagueNameDraft !== null ? (
-          <Card gap={12}>
-            <Text style={formFieldLabel}>LEAGUE NAME</Text>
-            <TextInput
-              value={leagueNameDraft}
-              onChangeText={setLeagueNameDraft}
-              maxLength={60}
-              autoFocus
-              placeholderTextColor={designColors.placeholder}
-              style={formFieldInput}
-            />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                variant="soft"
-                size="md"
-                label="Cancel"
-                onPress={() => setLeagueNameDraft(null)}
-                style={{ flex: 1 }}
-              />
-              <GradientButton
-                size="md"
-                label={busy === 'league-name' ? 'Saving…' : 'Save name'}
-                busy={busy === 'league-name'}
-                onPress={saveLeagueName}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </Card>
         ) : null}
 
-        {/* Members, meetups and the season, as the tile motif — and the only one
-            that is pressable is the one that opens a picker. */}
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <StatTile value={members.length} label={members.length === 1 ? 'Member' : 'Members'} edgeColor={designColors.teal} />
-          <StatTile value={sessions.length} label={sessions.length === 1 ? 'Meetup' : 'Meetups'} edgeColor={designColors.yellow} />
-          <StatTile
-            value={activeSeason ? activeSeason.name.replace(/^Season\s*/i, '') : '—'}
-            label="Season"
-            multiline
-            edgeColor={designColors.coral}
-            /* Not pressable. The handoff has this tile open a season picker sheet,
-               which does not exist yet — the seasons are chosen from the row of
-               chips below, which is what the app has always had. A tile that
-               looked tappable and did nothing would be worse than a plain one. */
-            accessibilityLabel={activeSeason ? `Season ${activeSeason.name}` : 'Season'}
-          />
-        </View>
+        {canRun ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
+            <TextLink icon="users" label={`Members (${members.length})`} onPress={() => jumpTo('members')} />
+            <TextLink icon="sliders" label="League settings" onPress={() => jumpTo('settings')} />
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <StatTile value={members.length} label={members.length === 1 ? 'Member' : 'Members'} edgeColor={designColors.teal} />
+            <StatTile value={sessions.length} label={sessions.length === 1 ? 'Meetup' : 'Meetups'} edgeColor={designColors.yellow} />
+            <StatTile
+              value={activeSeason ? activeSeason.name.replace(/^Season\s*/i, '') : '—'}
+              label="Season"
+              multiline
+              edgeColor={designColors.coral}
+              /* Not pressable. The handoff has this tile open a season picker sheet,
+                 which does not exist yet — the seasons are chosen from the row of
+                 chips below, which is what the app has always had. A tile that
+                 looked tappable and did nothing would be worse than a plain one. */
+              accessibilityLabel={activeSeason ? `Season ${activeSeason.name}` : 'Season'}
+            />
+          </View>
+        )}
+        {seasonId && !currentSchedule && !isLoading && !error ? <ActivityIndicator /> : null}
+        {!canRun && activeSeason ? <TextLink icon="bars" label="Season standings" onPress={openStandings} /> : null}
 
       {/* Stated once, at the top, before anything below it looks broken for no
           apparent reason. */}
@@ -1345,34 +1344,37 @@ export function LeagueDetail({
       {/* Seasons. A league with none yet shows nothing to switch between, so the
           picker only appears once there is a choice to make. */}
       <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-            {activeSeason ? (
-              <>
-                Showing <ThemedText type="smallBold">{activeSeason.name}</ThemedText>
-              </>
-            ) : isOrganizer ? (
-              'Add a season, then add the meetups in it.'
-            ) : (
-              'No season has been set up yet.'
-            )}
-          </ThemedText>
-          {canRun && activeSeason && !seasonDraft ? (
-            <TextLink
-              icon="pencil"
-              label="Edit season"
-              onPress={() => setSeasonDraft(activeSeason)}
-            />
-          ) : null}
-          {canRun && !seasonDraft ? (
-            <TextLink
-              icon="plus"
-              label="New season"
-              onPress={() => setSeasonDraft({ id: null, count_substitutes: true, name: `Season ${seasons.length + 1}` })}
-            />
-          ) : null}
-        </View>
-
+        {canRun && leagueLoaded && !seasons.length && !seasonDraft ? (
+          <Card gap={12}>
+            <Text style={[designText.bodyStrong, { color: designColors.ink }]}>Start your first season</Text>
+            <Text style={[designText.body, { color: designColors.inkMuted }]}>
+              Season 1 includes substitute scores in the standings. You can change this later.
+            </Text>
+            <GradientButton label="Create Season 1" busy={busy === 'season'} onPress={() => saveSeason(firstSeason)} />
+            <Button variant="soft" label="Customize season" disabled={busy === 'season'} onPress={() => setSeasonDraft(firstSeason)} />
+          </Card>
+        ) : null}
+        {!canRun || activeSeason ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 18 }}>
+            <Text style={[designText.bodyStrong, { color: designColors.ink, flex: 1, minWidth: 70 }]}>
+              {activeSeason?.name ?? 'No season has been set up yet.'}
+            </Text>
+            {canRun && activeSeason && !seasonDraft ? (
+              <TextLink
+                icon="pencil"
+                label="Edit season"
+                onPress={() => setSeasonDraft(activeSeason)}
+              />
+            ) : null}
+            {canRun && !seasonDraft ? (
+              <TextLink
+                icon="plus"
+                label="New season"
+                onPress={() => setSeasonDraft({ id: null, count_substitutes: true, name: `Season ${seasons.length + 1}` })}
+              />
+            ) : null}
+          </View>
+        ) : null}
         {seasonDraft ? (
           <Card gap={12}>
             <Text style={formFieldLabel}>{seasonDraft.id ? 'SEASON NAME' : 'NEW SEASON'}</Text>
@@ -1412,7 +1414,7 @@ export function LeagueDetail({
                 size="md"
                 label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save season' : 'Add season'}
                 busy={busy === 'season'}
-                onPress={saveSeason}
+                onPress={() => saveSeason(seasonDraft)}
                 style={{ flex: 1 }}
               />
             </View>
@@ -1428,14 +1430,21 @@ export function LeagueDetail({
                 key={season.id}
                 label={season.name}
                 selected={season.id === seasonId}
-                onPress={() => { stopEditing(); setIsAddingSession(false); setSeasonId(season.id); }}
+                onPress={() => {
+                  if (season.id === seasonId) return;
+                  stopEditing();
+                  setIsAddingSession(false);
+                  setSeasonDraft(null);
+                  setSeasonId(season.id);
+                  if (canRun) scrollRef.current?.scrollTo({ y: 0 });
+                }}
               />
             ))}
           </View>
         ) : null}
       </View>
 
-      {seasonId ? (
+      {seasonId && currentSchedule ? (
         <>
           <SectionHeader
             title="Meetups"
@@ -1484,7 +1493,7 @@ export function LeagueDetail({
 
           {isAddingSession || editingSession ? (
             <View key={editingSession?.id ?? 'new-meetup'} onLayout={(event) => {
-              if (editingSession && scrollToEditor.current) {
+              if (scrollToEditor.current) {
                 scrollToEditor.current = false;
                 scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
               }
@@ -1622,7 +1631,7 @@ export function LeagueDetail({
             </View>
           ) : null}
 
-          {sessions.length === 0 && !isAddingSession ? (
+          {!canRun && sessions.length === 0 && !isAddingSession ? (
             <ThemedText type="small" themeColor="textSecondary">
               No meetups in this season yet.
             </ThemedText>
@@ -1634,7 +1643,8 @@ export function LeagueDetail({
               sessionIds={sessions.map(session => session.id)}
               userId={userId}
               onLoaded={answers => {
-                if (seasonIdRef.current === seasonId) setAttendance_(current => current ?? answers);
+                setSchedule(current => current && current === currentSchedule && !current.attendance
+                  ? { ...current, attendance: answers } : current);
               }}
             />
           )}
@@ -1680,6 +1690,7 @@ export function LeagueDetail({
             return (
               <Card key={session.id}
                 onLayout={event => {
+                  offsets.current[session.id] = event.nativeEvent.layout.y;
                   const notice = pendingNotice.current;
                   if (notice?.session_id !== session.id || !session.pool) return;
                   pendingNotice.current = null;
@@ -1746,7 +1757,6 @@ export function LeagueDetail({
                     </ThemedText>
                   </InsetWell>
                 )}
-
 
                 {/* Rearranging the tables, in place of the read-only seating.
                     Not beside it: two seating views on screen at once, one of
@@ -1981,14 +1991,6 @@ export function LeagueDetail({
                         style={{ flex: 1, paddingHorizontal: 0 }}
                       />
 
-                      {!drawn ? (
-                        <IconButton
-                          size={48}
-                          icon="archive"
-                          accessibilityLabel="Remove meetup"
-                          onPress={() => setConfirmation({ session, action: 'remove' })}
-                        />
-                      ) : null}
                     </View>
                   )
                 ) : null}
@@ -2008,7 +2010,10 @@ export function LeagueDetail({
                       <Button variant="plain" label="Keep meetup" disabled={busy === session.id} onPress={() => setConfirmation(null)} />
                     </Card>
                   ) : (
-                    <TextLink label="Cancel meetup" color={designColors.danger} onPress={() => setConfirmation({ session, action: 'cancel' })} />
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
+                      <TextLink label="Cancel meetup" color={designColors.danger} onPress={() => setConfirmation({ session, action: 'cancel' })} />
+                      {!drawn ? <TextLink label="Remove meetup" color={designColors.danger} onPress={() => setConfirmation({ session, action: 'remove' })} /> : null}
+                    </View>
                   )
                 ) : null}
 
@@ -2042,7 +2047,9 @@ export function LeagueDetail({
         </>
       ) : null}
 
-      <SectionHeader title="Members" />
+      <View onLayout={e => { offsets.current.members = e.nativeEvent.layout.y; }}>
+        <SectionHeader title="Members" />
+      </View>
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
         <ThemedText type="small" themeColor="textSecondary">
           Regular players attend by default. Only regulars enter the automatic draw, even if
@@ -2143,7 +2150,7 @@ export function LeagueDetail({
                 '—',
                 league.name,
                 nextSession
-                  ? `Next meetup: ${formatWhen(nextSession.date_time)} · ${nextSession.location}`
+                  ? `Next meetup: ${formatWhen(nextSession.date_time, nextSession.time_zone)} · ${nextSession.location}`
                   : '',
               ]
                 .filter((line, index) => index < 3 || line.length > 0)
@@ -2189,7 +2196,49 @@ export function LeagueDetail({
         </ThemedView>
       ) : null}
 
-        {!isViewer ? <SectionHeader title="Invite & access" /> : null}
+      {!isViewer ? (
+        <View onLayout={e => { offsets.current.settings = e.nativeEvent.layout.y; }}>
+          <SectionHeader title={canRun ? 'League settings' : 'Invite & access'} />
+        </View>
+      ) : null}
+        {canRun && leagueNameDraft === null ? (
+          <TextLink
+            icon="pencil"
+            label="Rename league"
+            onPress={() => setLeagueNameDraft(league.name)}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        ) : null}
+        {leagueNameDraft !== null ? (
+          <Card gap={12}>
+            <Text style={formFieldLabel}>LEAGUE NAME</Text>
+            <TextInput
+              value={leagueNameDraft}
+              onChangeText={setLeagueNameDraft}
+              maxLength={60}
+              autoFocus
+              placeholderTextColor={designColors.placeholder}
+              style={formFieldInput}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                variant="soft"
+                size="md"
+                label="Cancel"
+                onPress={() => setLeagueNameDraft(null)}
+                style={{ flex: 1 }}
+              />
+              <GradientButton
+                size="md"
+                label={busy === 'league-name' ? 'Saving…' : 'Save name'}
+                busy={busy === 'league-name'}
+                onPress={saveLeagueName}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Card>
+        ) : null}
+
       {isOrganizer ? (
         <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
           <ThemedText type="label" themeColor="textSecondary">Invite link</ThemedText>
@@ -2434,7 +2483,7 @@ export function LeagueDetail({
               score: seat.score,
             })),
           }))}
-          subtitle={`${scoringSession.location} · ${formatWhen(scoringSession.date_time)}`}
+          subtitle={`${scoringSession.location} · ${formatWhen(scoringSession.date_time, scoringSession.time_zone)}`}
           visible
           onClose={() => setScoringSession(null)}
           save={(entries) => enterSessionScores(scoringSession.id, entries).then(() => undefined)}
@@ -2450,7 +2499,6 @@ export function LeagueDetail({
     </>
   );
 }
-
 
 /** The kit's filled-well field, shared with login.tsx and match-sheet.tsx. */
 const formFieldInput = {

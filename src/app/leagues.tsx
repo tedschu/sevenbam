@@ -6,7 +6,7 @@ import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-up
 import { LeagueDetail } from '@/components/league-detail';
 import { initialsOf } from '@/components/match-card';
 import { LeagueRowCard } from '@/components/kit/cards';
-import { Button, GradientButton, Toggle } from '@/components/kit/controls';
+import { Button, GradientButton, TextLink, Toggle } from '@/components/kit/controls';
 import {
   Card,
   ScreenHeader,
@@ -42,6 +42,7 @@ function NewLeagueForm({
   busy: boolean;
 }) {
   const [name, setName] = useState('');
+  const [customize, setCustomize] = useState(false);
   const [color, setColor] = useState<LeagueColor>('blue');
   // Private by default. Making a group of people discoverable is a choice someone
   // should make on purpose, not one they get by leaving a switch alone.
@@ -74,63 +75,72 @@ function NewLeagueForm({
         />
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Text style={label}>COLOUR</Text>
-        {/* The colour is the league's identity everywhere else — its dot in a meta
-            line, the edge under every one of its date tiles — so it is picked as
-            the colour itself rather than from a list of names. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {LeagueColorNames.map((option) => (
-            <Pressable
-              key={option}
-              onPress={() => setColor(option)}
-              accessibilityRole="button"
-              accessibilityLabel={option}
-              accessibilityState={{ selected: color === option }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 17,
-                  backgroundColor: LeagueColors[option],
-                  borderWidth: color === option ? 3 : 0,
-                  borderColor: colors.ink,
-                }}
-              />
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <Text style={[text.meta, { color: colors.inkMuted }]}>
+        {isPublic ? 'Open to join' : 'Invite-only'} · {color} · Add your first season next
+      </Text>
+      <TextLink icon="sliders" label={customize ? 'Hide options' : 'Change colour or access'}
+        onPress={() => setCustomize(!customize)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
+      {customize ? (
+        <>
+          <View style={{ gap: 8 }}>
+            <Text style={label}>COLOUR</Text>
+            {/* The colour is the league's identity everywhere else — its dot in a meta
+                line, the edge under every one of its date tiles — so it is picked as
+                the colour itself rather than from a list of names. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {LeagueColorNames.map((option) => (
+                <Pressable
+                  key={option}
+                  onPress={() => setColor(option)}
+                  accessibilityRole="button"
+                  accessibilityLabel={option}
+                  accessibilityState={{ selected: color === option }}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: LeagueColors[option],
+                      borderWidth: color === option ? 3 : 0,
+                      borderColor: colors.ink,
+                    }}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          </View>
 
-      <Toggle
-        value={isPublic}
-        onValueChange={setIsPublic}
-        label="Open to join"
-        description={
-          isPublic
-            ? 'Anyone signed in can find this league in Browse and join it.'
-            : 'Invite-only. Only people you send the link to can join.'
-        }
-      />
-
-      {/* Only relevant once the league is discoverable — a private league's size
-          is governed by who you send the link to. */}
-      {isPublic ? (
-        <View style={{ gap: 6 }}>
-          <Text style={label}>MEMBER LIMIT</Text>
-          <TextInput
-            value={maxMembers}
-            onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
-            placeholder="No limit"
-            keyboardType="number-pad"
-            placeholderTextColor={colors.placeholder}
-            style={field}
+          <Toggle
+            value={isPublic}
+            onValueChange={setIsPublic}
+            label="Open to join"
+            description={
+              isPublic
+                ? 'Anyone signed in can find this league in Browse and join it.'
+                : 'Invite-only. Only people you send the link to can join.'
+            }
           />
-          <Text style={[text.caption, { color: colors.inkMuted }]}>
-            Browse stops offering the league once it is full. Leave blank for no limit.
-          </Text>
-        </View>
+
+          {/* Only relevant once the league is discoverable — a private league's size
+              is governed by who you send the link to. */}
+          {isPublic ? (
+            <View style={{ gap: 6 }}>
+              <Text style={label}>MEMBER LIMIT</Text>
+              <TextInput
+                value={maxMembers}
+                onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
+                placeholder="No limit"
+                keyboardType="number-pad"
+                placeholderTextColor={colors.placeholder}
+                style={field}
+              />
+              <Text style={[text.caption, { color: colors.inkMuted }]}>
+                Browse stops offering the league once it is full. Leave blank for no limit.
+              </Text>
+            </View>
+          ) : null}
+        </>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
