@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 
 export type PoolBoard = {
+  can_claim_as_regular?: boolean;
   people: {
     id: string;
     name: string;

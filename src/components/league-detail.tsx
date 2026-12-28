@@ -1,3 +1,5 @@
+import { AttendanceRetry } from '@/components/attendance-retry';
+import { organizerAttendance } from '@/lib/organizer-attendance';
 import { shareInviteLink } from '@/lib/share-invite';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import * as Clipboard from 'expo-clipboard';
@@ -90,7 +92,6 @@ import {
   type Season,
 } from '@/lib/leagues';
 import {
-  EmptyAttendance,
   fetchSessionAttendance,
   openSessionToSubs,
   publishSessionSubs,
@@ -175,7 +176,7 @@ async function fetchSeasonMeetups(seasonId: string, userId: string) {
   const attendance = await fetchSessionAttendance(
     sessions.map((session) => session.id),
     userId
-  ).catch(() => ({}));
+  ).catch(() => null);
 
   return { sessions, attendance };
 }
@@ -258,7 +259,7 @@ export function LeagueDetail({
       (token) => { if (request === inviteRequest.current) setInviteUrl(inviteUrlFor(token)); },
       () => { if (request === inviteRequest.current) setInviteFailed(true); }
     );
-  }, [canRun, league.id, userId, resettingInvite]);
+  }, [canRun, league.id, userId, resettingInvite, setManualCopy, setCopied, setInviteFailed, setInviteUrl]);
 
   useFocusEffect(useCallback(() => {
     retryInvite();
@@ -312,7 +313,7 @@ export function LeagueDetail({
    * rather than folded into `fetchSessions`, because the counts come from a view
    * over the whole roster and "what did I say" is one row of another table.
    */
-  const [attendance, setAttendance_] = useState<Record<string, SessionAttendance>>({});
+  const [attendance, setAttendance_] = useState<Record<string, SessionAttendance> | null>({});
   /**
    * The instant "has this meetup been and gone" is measured against. Captured when
    * the screen loads rather than read while rendering, which the React compiler
@@ -1172,8 +1173,7 @@ export function LeagueDetail({
     }
   };
 
-  /** Availability for one meetup, with zeroes until it has loaded. */
-  const here = (session: LeagueSession) => attendance[session.id] ?? EmptyAttendance;
+  const regulars = new Set(members.filter(member => member.is_regular).map(member => member.profile_id));
 
   /**
    * A meetup that has been and gone. Answering for last Tuesday is not a thing
@@ -1613,15 +1613,27 @@ export function LeagueDetail({
             </ThemedText>
           ) : null}
 
+          {attendance === null && sessions.length > 0 && !isViewer && (
+            <AttendanceRetry
+              key={seasonId}
+              sessionIds={sessions.map(session => session.id)}
+              userId={userId}
+              onLoaded={answers => {
+                if (seasonIdRef.current === seasonId) setAttendance_(current => current ?? answers);
+              }}
+            />
+          )}
+
           {/* One card per meetup, newest first — the organizer's weekly job, and
               the reason this section leads the screen. */}
           {sessions.map((session, index) => {
             const drawn = session.tables > 0;
-            const expected = here(session).expected_tables;
+            const response = attendance?.[session.id];
+            const expected = response?.expected_tables;
+            const counts = organizerAttendance(response, session.pool, regulars);
             const confirmedSubs = session.pool?.people.filter(p => p.seated_at !== null) ?? [];
             const subSeated = confirmedSubs.some(p => p.id === userId);
             const hasPosts = session.pool?.tables.some(t => t.posted > 0);
-            const poolMember = members.some(m => m.profile_id === userId && m.is_substitute);
             /**
              * §8's second open question, answered from the data: a table is
              * `completed` once its card is entered, and `played` is true as soon
@@ -1664,9 +1676,9 @@ export function LeagueDetail({
                   title={`${session.sequence} · ${session.location}`}
                   meta={[
                     formatWhen(session.date_time, session.time_zone),
-                    isOrganizer && !canceled
-                      ? `${here(session).going + confirmedSubs.length} in${
-                          here(session).not_going > 0 ? ` · ${here(session).not_going} out` : ''
+                    isOrganizer && !canceled && counts
+                      ? `${counts.going} in${
+                          counts.not_going > 0 ? ` · ${counts.not_going} out` : ''
                         }`
                       : null,
                   ]
@@ -1712,8 +1724,8 @@ export function LeagueDetail({
                 ) : (
                   <InsetWell>
                     <ThemedText type="small" themeColor="textSecondary">
-                      Not drawn — {expected} {expected === 1 ? 'table' : 'tables'} from who is
-                      coming
+                      {expected === undefined ? 'Tables haven’t been drawn yet.'
+                        : `Not drawn — ${expected} ${expected === 1 ? 'table' : 'tables'} from who is coming`}
                     </ThemedText>
                   </InsetWell>
                 )}
@@ -1831,7 +1843,7 @@ export function LeagueDetail({
                   </View>
                 ) : null}
 
-                {session.pool === null && (canRun || poolMember) && !canceled && !isPast(session) ? (
+                {session.pool === null && !isViewer && !canceled && !isPast(session) ? (
                   <Button label="Retry loading substitute pool" variant="plain" onPress={() => reloadSessions().catch(() => setError('Could not reload meetups.'))} />
                 ) : null}
                 {!isArchived && !session.played && !isPast(session) && session.pool ? (
@@ -1874,20 +1886,20 @@ export function LeagueDetail({
                   </InsetWell>
                 ) : null}
 
-                {isPast(session) || canceled || isViewer || !here(session).isRegular || subSeated ? null
+                {isPast(session) || canceled || isViewer || !response?.isRegular || subSeated ? null
                   : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <FilterChip
                       label="Going"
-                      selected={(here(session).mine ?? 'in') === 'in'}
+                      selected={(response.mine ?? 'in') === 'in'}
                       selectedTone="info"
                       onPress={() => answer(session, 'in')}
                     />
                     <FilterChip
                       label="Can't make it"
-                      selected={(here(session).mine ?? 'in') === 'out'}
+                      selected={(response.mine ?? 'in') === 'out'}
                       selectedTone="sub"
                       onPress={() => answer(session, 'out')}
                     />

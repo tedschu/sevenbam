@@ -186,6 +186,7 @@ as $$
 declare
   v_caller uuid := (select auth.uid());
   v_league uuid;
+  v_regular boolean;
   v_left integer := 0;
   v_match record;
   v_heir uuid;
@@ -212,16 +213,15 @@ begin
 
   -- Members only, and only for themselves. Both halves matter: this function
   -- writes past RLS, so the checks the policies would have made are made here.
-  if not public.is_league_member(v_league) then
+  select is_regular into v_regular from public.league_members
+  where league_id=v_league and profile_id=v_caller for share;
+  if not found then
     raise exception 'Only members of this league can answer for its meetups.';
   end if;
 
   -- A seated substitute can still give up a chair. An explicit "in"
   -- cannot turn a substitute or organizer into a regular player.
-  if not exists (
-    select 1 from public.league_members
-    where league_id = v_league and profile_id = v_caller and is_regular
-  ) then
+  if not v_regular then
     if p_status = 'in' then
       raise exception 'Only regular players can confirm attendance.';
     end if;
@@ -231,18 +231,21 @@ begin
     ) then
       raise exception 'Only regular players or seated substitutes can drop out.';
     end if;
-  end if;
+    -- A substitute has no regular RSVP to change. Leave any earlier
+    -- explicit answer intact and run the release side effects directly.
+    perform sevenbam_private.handle_seat_release(p_session_id, v_caller, true);
+  else
+    insert into public.session_attendance (session_id, profile_id, status, updated_at)
+    values (p_session_id, v_caller, p_status, timezone('utc'::text, now()))
+    on conflict (session_id, profile_id)
+    do update set status = excluded.status, updated_at = excluded.updated_at;
 
-  insert into public.session_attendance (session_id, profile_id, status, updated_at)
-  values (p_session_id, v_caller, p_status, timezone('utc'::text, now()))
-  on conflict (session_id, profile_id)
-  do update set status = excluded.status, updated_at = excluded.updated_at;
-
-  if p_status = 'in' then
-    -- Deliberately not re-seated. The draw decides who sits where, and quietly
-    -- adding somebody back to a table of four would overfill it; coming back
-    -- before the draw needs nothing, and after it the organizer redraws.
-    return 0;
+    if p_status = 'in' then
+      -- Deliberately not re-seated. The draw decides who sits where, and quietly
+      -- adding somebody back to a table of four would overfill it; coming back
+      -- before the draw needs nothing, and after it the organizer redraws.
+      return 0;
+    end if;
   end if;
 
   for v_match in

@@ -32,6 +32,7 @@ export function SubstitutePool({
   const waiting = people.filter(p => p.reply === null);
   const unavailable = people.filter(p => p.reply === 'unavailable');
   const posted = tables.filter(t => t.posted > 0);
+  const returningRegular = board.can_claim_as_regular && posted.length > 0;
   // A rejected claim needs immediate feedback even while pool alerts are held.
   const lostClaim = error === 'That opening is no longer available. Refresh the meetup.';
   const tableFilled = !canceled && me && me.seated_at === null && me.reply !== 'unavailable'
@@ -58,7 +59,7 @@ export function SubstitutePool({
     }
   }
 
-  if ((canceled || (!organizer && !me)) && !notices.length) return null;
+  if ((canceled || (!organizer && !me && !returningRegular)) && !notices.length && !error) return null;
   return (
     <InsetWell style={{ gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -106,11 +107,16 @@ export function SubstitutePool({
             <FilterChip label="Unavailable" selected={me.reply === 'unavailable'} onPress={() => run('unavailable')} />
           </View>
           {!filled && !posted.length && <ThemedText type="small" style={{ color: colors.inkMuted }}>No pool seats posted yet.</ThemedText>}
-          {posted.map(t => (
-            <Button key={t.id} variant="dark" disabled={busy || me.reply === 'unavailable'}
-              label={`Claim seat · Table ${t.number} (${t.posted} open)`} onPress={() => run('claim', t.id)} />
-          ))}
         </>
+      ))}
+      {!canceled && returningRegular && (
+        <ThemedText type="small" style={{ color: colors.ink }}>
+          You declined this meetup. If you can play after all, claim a posted seat as a substitute.
+        </ThemedText>
+      )}
+      {!canceled && (returningRegular || me?.seated_at === null) && posted.map(t => (
+        <Button key={t.id} variant="dark" disabled={busy || me?.reply === 'unavailable'}
+          label={`Claim seat · Table ${t.number} (${t.posted} open)`} onPress={() => run('claim', t.id)} />
       ))}
       {organizer && !canceled && (
         <>
@@ -143,7 +149,7 @@ export function SubstitutePool({
               <ThemedText type="small" style={{ color: colors.ink }}>
                 {selected ? `Choose a seat for ${selected.name}.` : published
                   ? 'Stop public recruiting to post privately to your pool.'
-                  : 'Post one seat at a time. Only your substitute pool can claim these seats.'}
+                  : 'Substitutes and regulars who declined this meetup can claim posted seats.'}
               </ThemedText>
               {tables.map(t => (
                 <View key={t.id} style={{ gap: 6 }}>

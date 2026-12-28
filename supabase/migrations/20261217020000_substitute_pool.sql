@@ -74,6 +74,21 @@ alter table public.notification_outbox
 create unique index pending_pool_count on public.notification_outbox(session_id,recipient_id)
   where sent_at is null and pool_event is not null;
 
+-- Keep in-app history. Suppress email only for the organizer performing
+-- the action, including when they also appear among eligible substitutes.
+-- Regular players and substitutes still receive their personal receipts.
+create function sevenbam_private.wants_pool_email(p_session uuid, p_recipient uuid, p_kind text)
+returns boolean language sql stable set search_path = '' as $$
+  select public.wants_notice(p_recipient, p_kind) and (
+    p_recipient is distinct from auth.uid() or not exists (
+      select from public.league_sessions ls
+      join public.seasons s on s.id=ls.season_id
+      join public.league_members lm on lm.league_id=s.league_id
+      where ls.id=p_session and lm.profile_id=p_recipient and lm.role='organizer'
+    )
+  );
+$$;
+
 create function sevenbam_private.notify_pool(p_session uuid, p_recipients uuid[], p_message text,
   p_kind text default 'pool', p_claimant uuid default null,
   p_release uuid default null, p_table int default null, p_available boolean default false,
@@ -105,7 +120,7 @@ returns void language sql security definer set search_path = '' as $$
     from public.profiles p where p.id = any(p_recipients) and p.deleted_at is null
     returning recipient
   ), opted_in as (
-    select recipient from notices where public.wants_notice(recipient,p_kind)
+    select recipient from notices where sevenbam_private.wants_pool_email(p_session,recipient,p_kind)
   ), previous as (
     -- The meetup lock serializes claims. Only replace batches still within
     -- their quiet period, leaving older batches and retries independent.
@@ -130,6 +145,24 @@ returns void language sql security definer set search_path = '' as $$
   from opted_in left join previous on previous.recipient_id=recipient;
 $$;
 
+-- A declined regular may take a posted seat without enrolling in pool alerts
+-- or becoming available for organizer assignment.
+create function sevenbam_private.can_claim_as_regular(p_session uuid, p_player uuid)
+returns boolean language sql stable set search_path = '' as $$
+  select exists (
+    select from public.session_attendance r
+    join public.league_sessions ls on ls.id=r.session_id
+    join public.seasons s on s.id=ls.season_id
+    join public.league_members lm on lm.league_id=s.league_id and lm.profile_id=r.profile_id
+    where r.session_id=p_session and r.profile_id=p_player and r.status='out'
+      and lm.is_regular and not lm.is_substitute
+      and not exists (
+        select from public.matches m join public.match_players mp on mp.match_id=m.id
+        where m.session_id=p_session and mp.player_id=p_player
+      )
+  );
+$$;
+
 -- A regular already expected at a table cannot also fill a second seat.
 -- Returning to regular attendance automatically takes them off the available list.
 create function sevenbam_private.pool_members(p_session uuid)
@@ -140,7 +173,7 @@ language sql stable set search_path = '' as $$
          when r.status <> 'confirmed' then r.status end, chair.table_number
   from public.league_sessions ls
   join public.seasons s on s.id=ls.season_id
-  join public.league_members lm on lm.league_id=s.league_id and lm.is_substitute
+  join public.league_members lm on lm.league_id=s.league_id
   join public.profiles p on p.id=lm.profile_id and p.deleted_at is null
   left join sevenbam_private.sub_replies r on r.session_id=ls.id and r.profile_id=lm.profile_id
   left join public.session_attendance a on a.session_id=ls.id and a.profile_id=lm.profile_id
@@ -149,13 +182,15 @@ language sql stable set search_path = '' as $$
     where m.session_id=ls.id and mp.player_id=lm.profile_id and m.status in ('open','full')
     limit 1
   ) chair on true
-  where ls.id=p_session and (not lm.is_regular or a.status='out');
+  where ls.id=p_session and (not lm.is_regular or a.status='out')
+    and (lm.is_substitute or (r.status='confirmed' and chair.table_number is not null));
 $$;
 
 -- One read per season. Replies are private to the member and organizers.
 create function public.season_sub_pool(p_season_id uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_object_agg(ls.id,jsonb_build_object(
+    'can_claim_as_regular', eligibility.can_claim,
     'people',coalesce((select jsonb_agg(to_jsonb(pm) order by pm.name)
       from sevenbam_private.pool_members(ls.id) pm
       where me.role='organizer' or pm.id=me.profile_id),'[]'),
@@ -175,7 +210,12 @@ language sql stable security definer set search_path = '' as $$
   )), '{}')
   from public.league_sessions ls join public.seasons s on s.id=ls.season_id
   join public.league_members me on me.league_id=s.league_id and me.profile_id=auth.uid()
-  where s.id=p_season_id and (me.role='organizer' or me.is_substitute)
+  cross join lateral (
+    select sevenbam_private.can_claim_as_regular(ls.id, me.profile_id) as can_claim
+  ) eligibility
+  where s.id=p_season_id and (me.role='organizer' or me.is_substitute
+    or eligibility.can_claim
+    or exists(select from sevenbam_private.pool_members(ls.id) pm where pm.id=me.profile_id))
     and ls.date_time>now();
 $$;
 revoke all on function public.season_sub_pool(uuid) from public, anon;
@@ -209,7 +249,7 @@ begin
   )
   insert into public.notification_outbox(kind,session_id,recipient_id,subject_id,pool_message,pool_event)
   select 'pool',p_session,recipient,coalesce(auth.uid(),recipient),p_message,p_event
-  from notices where public.wants_notice(recipient,'pool');
+  from notices where sevenbam_private.wants_pool_email(p_session,recipient,'pool');
 end $$;
 
 create function public.change_sub_pool(p_session_id uuid, p_action text,
@@ -247,7 +287,15 @@ begin
   if p_action not in ('post','close') then
     perform 1 from public.league_members where league_id=league and profile_id=player for share;
     select * into person from sevenbam_private.pool_members(p_session_id) where id=player;
-    if not found then raise exception 'This player is not eligible to substitute.'; end if;
+    if not found then
+      -- Only a self-claim may bypass substitute enrollment. The locked table
+      -- below must still have a posted seat and remaining capacity.
+      if p_action <> 'claim' or not sevenbam_private.can_claim_as_regular(p_session_id, actor) then
+        raise exception 'This player is not eligible to substitute.';
+      end if;
+      select coalesce(p.name,'Unnamed member') as name, null::text as reply, null::int as seated_at
+        into strict person from public.profiles p where p.id=actor;
+    end if;
     if p_action='release' then
       if person.seated_at is null then raise exception 'There is no seat to release.'; end if;
       perform public.set_session_attendance(p_session_id,'out');
@@ -305,9 +353,9 @@ begin
   if free<=0 or (p_action='claim' and (t.pool_slots<=0 or person.reply='unavailable')) then
     raise exception 'That opening is no longer available. Refresh the meetup.';
   end if;
-  insert into public.match_players(match_id,player_id) values(t.id,player);
   insert into sevenbam_private.sub_replies values(p_session_id,player,'confirmed',p_action='claim')
     on conflict (session_id,profile_id) do update set status='confirmed',claimed=excluded.claimed;
+  insert into public.match_players(match_id,player_id) values(t.id,player);
   update public.matches set pool_slots=greatest(0,pool_slots-1) where id=t.id;
   perform sevenbam_private.notify_pool(p_session_id,organizers,
     person.name||case when p_action='claim' then ' claimed' else ' was assigned' end||' a seat at Table '||t.table_number||'.',
@@ -331,19 +379,16 @@ end $$;
 revoke all on function public.change_sub_pool(uuid,text,uuid,uuid) from public, anon;
 grant execute on function public.change_sub_pool(uuid,text,uuid,uuid) to authenticated;
 
--- Do not let league members bypass a private posting with a raw seat insert.
-drop policy "Users can take an ordinary or member seat" on public.match_players;
-create policy "Take a pickup or publicly offered member seat" on public.match_players for insert
-with check (player_id=auth.uid() and exists (
-  select from public.matches m where m.id=match_players.match_id
-    and (m.league_id is null or (public.is_league_member(m.league_id)
-      and (m.session_id is null or (m.needs_sub and m.status='open' and m.date_time>now()))))
-));
+-- Keep the privacy migration's guest pickup and public recruitment rules.
+-- Private posted seats must go through change_sub_pool.
+alter policy "Users can take an ordinary or member seat" on public.match_players
+  rename to "Take a pickup or publicly offered member seat";
 
--- Both release paths write attendance under the meetup lock, before deleting
--- the chair. Extend the existing dropout trigger so organizers only get one email.
-create or replace function public.notice_session_dropout() returns trigger
-language plpgsql security definer set search_path = '' as $$
+-- Release a seat under the meetup lock, before removing the player. Both
+-- regular declines and substitute releases need the same notices and reposts.
+create function sevenbam_private.handle_seat_release(
+  p_session uuid, p_player uuid, p_notify_dropout boolean
+) returns void language plpgsql security definer set search_path = '' as $$
 declare
   t public.matches%rowtype;
   recipients uuid[];
@@ -352,6 +397,67 @@ declare
   was_claimed boolean;
   reopened boolean := false;
   note text;
+begin
+  select m.* into t from public.matches m join public.match_players mp on mp.match_id=m.id
+    where m.session_id=p_session and mp.player_id=p_player limit 1 for update of m;
+  select claimed into was_claimed from sevenbam_private.sub_replies
+    where session_id=p_session and profile_id=p_player and status='confirmed';
+
+  if not found then
+    if p_notify_dropout then
+      perform public.enqueue_dropout(p_player,p_session,t.id);
+    end if;
+    return;
+  end if;
+
+  -- Withdraw the claim even if the recipient opted out of release alerts.
+  update public.notification_outbox set pool_claimants=array_remove(pool_claimants,p_player)
+    where session_id=p_session and sent_at is null and p_player=any(pool_claimants);
+  update sevenbam_private.sub_replies set status='unavailable',claimed=false
+    where session_id=p_session and profile_id=p_player;
+  select array_agg(lm.profile_id) into recipients from public.league_sessions ls
+    join public.seasons s on s.id=ls.season_id
+    join public.league_members lm on lm.league_id=s.league_id and lm.role='organizer'
+    where ls.id=p_session and lm.profile_id<>p_player;
+  select coalesce(name,'A substitute') into who from public.profiles where id=p_player;
+
+  -- Never advertise a table that will disappear, or overlap public recruiting.
+  if was_claimed and t.status in ('open','full')
+    and exists(select from public.league_sessions ls join public.seasons s on s.id=ls.season_id
+      join public.leagues l on l.id=s.league_id where ls.id=p_session
+      and ls.canceled_at is null and ls.date_time>now() and l.archived_at is null)
+    and not exists(select from public.matches where session_id=p_session
+      and (needs_sub or status='completed'))
+    and exists(select from public.match_players where match_id=t.id and player_id<>p_player)
+  then
+    update public.matches set pool_slots=pool_slots+1 where id=t.id
+      and pool_slots < public.match_seat_limit()+1-(select count(*) from public.match_players where match_id=t.id);
+    reopened := found;
+  end if;
+
+  note := who||' released a seat at Table '||t.table_number||'.';
+  if reopened then
+    note := note||' The seat is back in the substitute pool.';
+    select array_agg(id) into candidates from sevenbam_private.pool_members(p_session)
+      where id<>p_player and seated_at is null and reply is distinct from 'unavailable';
+    perform sevenbam_private.notify_availability(p_session,candidates,'reopened');
+  end if;
+  perform sevenbam_private.notify_pool(p_session,recipients,coalesce(note,who||' released a substitute seat.'),'dropout',
+    p_release => p_player, p_table => t.table_number, p_notice_player => p_player, p_change_name => who);
+  perform sevenbam_private.notify_pool(p_session,array[p_player],
+    coalesce('You released your seat at Table '||t.table_number||'.','You released your substitute seat.'), p_receipt => true, p_notice_player => p_player);
+  -- Keep the regular host alert when the host isn't an organizer.
+  if t.host_id<>p_player and not (t.host_id=any(coalesce(recipients,'{}')))
+     and public.wants_notice(t.host_id,'dropout') then
+    insert into public.notification_outbox(kind,recipient_id,subject_id,session_id,match_id)
+      values('dropout',t.host_id,p_player,p_session,t.id);
+  end if;
+  return;
+end $$;
+revoke all on function sevenbam_private.handle_seat_release(uuid,uuid,boolean) from public, anon, authenticated;
+
+create or replace function public.notice_session_dropout() returns trigger
+language plpgsql security definer set search_path = '' as $$
 begin
   if new.status <> 'out' then
     -- A returning regular no longer needs a seat from the pool.
@@ -365,60 +471,9 @@ begin
     return null;
   end if;
 
-  select m.* into t from public.matches m join public.match_players mp on mp.match_id=m.id
-    where m.session_id=new.session_id and mp.player_id=new.profile_id limit 1 for update of m;
-  select claimed into was_claimed from sevenbam_private.sub_replies
-    where session_id=new.session_id and profile_id=new.profile_id and status='confirmed';
-
-  if not found then
-    if tg_op='INSERT' or old.status is distinct from 'out' then
-      perform public.enqueue_dropout(new.profile_id,new.session_id,t.id);
-    end if;
-    return null;
-  end if;
-
-  -- Withdraw the claim even if the recipient opted out of release alerts.
-  update public.notification_outbox set pool_claimants=array_remove(pool_claimants,new.profile_id)
-    where session_id=new.session_id and sent_at is null and new.profile_id=any(pool_claimants);
-  update sevenbam_private.sub_replies set status='unavailable',claimed=false
-    where session_id=new.session_id and profile_id=new.profile_id;
-  select array_agg(lm.profile_id) into recipients from public.league_sessions ls
-    join public.seasons s on s.id=ls.season_id
-    join public.league_members lm on lm.league_id=s.league_id and lm.role='organizer'
-    where ls.id=new.session_id and lm.profile_id<>new.profile_id;
-  select coalesce(name,'A substitute') into who from public.profiles where id=new.profile_id;
-
-  -- Never advertise a table that will disappear, or overlap public recruiting.
-  if was_claimed and t.status in ('open','full')
-    and exists(select from public.league_sessions ls join public.seasons s on s.id=ls.season_id
-      join public.leagues l on l.id=s.league_id where ls.id=new.session_id
-      and ls.canceled_at is null and ls.date_time>now() and l.archived_at is null)
-    and not exists(select from public.matches where session_id=new.session_id
-      and (needs_sub or status='completed'))
-    and exists(select from public.match_players where match_id=t.id and player_id<>new.profile_id)
-  then
-    update public.matches set pool_slots=pool_slots+1 where id=t.id
-      and pool_slots < public.match_seat_limit()+1-(select count(*) from public.match_players where match_id=t.id);
-    reopened := found;
-  end if;
-
-  note := who||' released a seat at Table '||t.table_number||'.';
-  if reopened then
-    note := note||' The seat is back in the substitute pool.';
-    select array_agg(id) into candidates from sevenbam_private.pool_members(new.session_id)
-      where id<>new.profile_id and seated_at is null and reply is distinct from 'unavailable';
-    perform sevenbam_private.notify_availability(new.session_id,candidates,'reopened');
-  end if;
-  perform sevenbam_private.notify_pool(new.session_id,recipients,coalesce(note,who||' released a substitute seat.'),'dropout',
-    p_release => new.profile_id, p_table => t.table_number, p_notice_player => new.profile_id, p_change_name => who);
-  perform sevenbam_private.notify_pool(new.session_id,array[new.profile_id],
-    coalesce('You released your seat at Table '||t.table_number||'.','You released your substitute seat.'), p_receipt => true, p_notice_player => new.profile_id);
-  -- Keep the regular host alert when the host isn't an organizer.
-  if t.host_id<>new.profile_id and not (t.host_id=any(coalesce(recipients,'{}')))
-     and public.wants_notice(t.host_id,'dropout') then
-    insert into public.notification_outbox(kind,recipient_id,subject_id,session_id,match_id)
-      values('dropout',t.host_id,new.profile_id,new.session_id,t.id);
-  end if;
+  perform sevenbam_private.handle_seat_release(
+    new.session_id, new.profile_id, tg_op='INSERT' or old.status is distinct from 'out'
+  );
   return null;
 end $$;
 
@@ -810,8 +865,28 @@ with (security_invoker = off) as
 create function sevenbam_private.clear_pool_replies() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  delete from sevenbam_private.sub_replies r using public.league_sessions ls, public.seasons s
-  where r.profile_id=old.profile_id and r.session_id=ls.id and ls.season_id=s.id and s.league_id=old.league_id;
+  delete from sevenbam_private.sub_replies r
+  using public.league_sessions ls, public.seasons s
+  where r.profile_id=old.profile_id and r.session_id=ls.id
+    and ls.season_id=s.id and s.league_id=old.league_id
+    and (tg_op='DELETE' or r.status<>'confirmed' or not exists (
+      select from public.matches m join public.match_players mp on mp.match_id=m.id
+      where m.session_id=r.session_id and mp.player_id=r.profile_id and m.status in ('open','full')
+    ));
+
+  -- A public opening can be taken without writing a private pool reply.
+  -- Preserve the original claimed flag on private posts for release.
+  if tg_op='UPDATE' then
+    insert into sevenbam_private.sub_replies(session_id,profile_id,status,claimed)
+    select m.session_id,mp.player_id,'confirmed',false
+    from public.matches m join public.match_players mp on mp.match_id=m.id
+    where m.league_id=old.league_id and m.session_id is not null
+      and mp.player_id=old.profile_id and (not old.is_regular or exists (
+        select from public.session_attendance a where a.session_id=m.session_id
+          and a.profile_id=old.profile_id and a.status='out'
+      )) and m.status in ('open','full')
+    on conflict (session_id,profile_id) do nothing;
+  end if;
   return old;
 end $$;
 create trigger clear_pool_replies_after_leave after delete on public.league_members

@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
 
+import { AttendanceRetry } from '@/components/attendance-retry';
 import { AllKinds, keepKind, type MatchKinds } from '@/components/browse-filters';
 import { initialsOf, MatchCard } from '@/components/match-card';
 import { MatchSheet } from '@/components/match-sheet';
@@ -21,7 +22,7 @@ import { useGlobalView } from '@/hooks/use-global-view';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 import { fetchMyBearings } from '@/lib/profile';
 
-import { fetchSessionAttendance, setAttendance, type Availability } from '@/lib/attendance';
+import { fetchSessionAttendance, setAttendance, type Availability, type SessionAttendance } from '@/lib/attendance';
 import {
   addMatchToCalendar,
   loadCalendarSent,
@@ -37,7 +38,7 @@ import {
   type Match,
 } from '@/lib/matches';
 import { supabase } from '@/lib/supabase';
-import { fetchMyLeagues } from '@/lib/leagues';
+import { fetchMyLeagues, type MyLeague } from '@/lib/leagues';
 
 const AppMark = require('@/assets/images/app-mark.png');
 
@@ -82,7 +83,7 @@ function MatchActions({
   sentToCalendar,
   leaving,
   now,
-  going,
+  attendance,
   onRsvp,
   onAddToCalendar,
   onEdit,
@@ -96,8 +97,7 @@ function MatchActions({
   leaving: boolean;
   /** The instant the list was classified against — see `loadedAt`. */
   now: number;
-  /** Null for a non-regular member, undefined without a visible meetup. */
-  going: Availability | null | undefined;
+  attendance: SessionAttendance | null | undefined;
   onRsvp: (status: Availability) => void;
   onAddToCalendar: () => void;
   onEdit: () => void;
@@ -107,7 +107,8 @@ function MatchActions({
 }) {
   const isHost = match.host_id === userId;
   // A regular can opt out and later claim a substitute seat.
-  const substituteSeat = (going === null || going === 'out') && isSeated(match, userId);
+  const going = attendance?.isRegular ? attendance.mine ?? 'in' : undefined;
+  const substituteSeat = attendance && (!attendance.isRegular || going === 'out') && isSeated(match, userId);
   const scored = match.players.some((player) => player.score !== null);
   /**
    * Two different questions, which the old code answered with one variable.
@@ -175,7 +176,7 @@ function MatchActions({
           onGoing={() => onRsvp('in')}
           onAway={() => onRsvp('out')}
         />
-      ) : canLeave(match, userId, now) ? (
+      ) : !(match.session_id && attendance === null) && canLeave(match, userId, now) ? (
         <LeaveButton busy={leaving} onPress={onLeave} />
       ) : null}
     </View>
@@ -227,11 +228,15 @@ function RsvpButtons({
   );
 }
 
+function meetupIds(matches: Match[]) {
+  return [...new Set(matches.flatMap(match => match.session_id ? [match.session_id] : []))];
+}
+
 export default function MatchesScreen() {
   const globalView = useGlobalView();
   const needsSetup = useNeedsProfileSetup();
   const [matches, setMatches] = useState<Match[]>([]);
-  const [organizedLeagueIds, setOrganizedLeagueIds] = useState<string[]>([]);
+  const [organizedLeagues, setOrganizedLeagues] = useState<MyLeague[]>([]);
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
     name: null,
     avatarUrl: null,
@@ -246,7 +251,7 @@ export default function MatchesScreen() {
    * What this member has said about each league meetup behind their tables, keyed
    * by meetup. A pick-up match has none and needs none.
    */
-  const [going, setGoing] = useState<Record<string, Availability | null>>({});
+  const [attendance, setAttendanceById] = useState<Record<string, SessionAttendance> | null>({});
   const [calendarSent, setCalendarSent] = useState<Set<string>>(new Set());
   const [kinds, setKinds] = useState<MatchKinds>(AllKinds);
   /** Which match is mid-leave, so only that row shows a spinner. */
@@ -281,20 +286,13 @@ export default function MatchesScreen() {
         fetchMyMatches(user.id, globalView),
         fetchMyLeagues(user.id).catch(() => []),
       ]);
-      setOrganizedLeagueIds(memberLeagues.filter((league) => league.role === 'organizer' && !league.archived_at).map((league) => league.id));
+      setOrganizedLeagues(memberLeagues.filter((league) => league.role === 'organizer'));
+      // A failed read is distinct from a successful read with no RSVP.
+      const answers = await fetchSessionAttendance(meetupIds(mine), user.id).catch(() => null);
       setMatches(mine);
+      setAttendanceById(answers);
       setCalendarSent(await loadCalendarSent(user.id));
       setLoadedAt(Date.now());
-
-      // Only league tables have a meetup to answer for. Never fatal: the list is
-      // already on screen, and an unanswered control is better than no list.
-      const sessions = [...new Set(mine.map((match) => match.session_id).filter(Boolean))];
-      const answers = await fetchSessionAttendance(sessions as string[], user.id).catch(() => ({}));
-      setGoing(
-        Object.fromEntries(
-          Object.entries(answers).map(([sessionId, row]) => [sessionId, row.isRegular ? row.mine ?? 'in' : null])
-        )
-      );
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your matches.');
@@ -414,13 +412,13 @@ export default function MatchesScreen() {
     matches.some((m) => m.session_id === null) && matches.some((m) => m.session_id !== null);
 
   const editMeetupFor = (item: Match) =>
-    item.session_id && item.league_id && organizedLeagueIds.includes(item.league_id)
+    item.session_id && item.league_id && organizedLeagues.some(league => league.id === item.league_id && !league.archived_at)
       ? () => router.navigate({ pathname: '/leagues', params: { editLeague: item.league_id!, editMeetup: item.session_id! } })
       : undefined;
 
   const rowFor = (item: Match) => (
     <MatchCard
-      isLeagueOrganizer={!!item.league_id && organizedLeagueIds.includes(item.league_id)}
+      isLeagueOrganizer={organizedLeagues.some(league => league.id === item.league_id)}
       key={item.id}
       match={item}
       userId={userId ?? ''}
@@ -441,7 +439,7 @@ export default function MatchesScreen() {
           sentToCalendar={calendarSent.has(item.id)}
           leaving={leavingMatchId === item.id}
           now={loadedAt}
-          going={item.session_id ? going[item.session_id] : undefined}
+          attendance={item.session_id ? attendance && attendance[item.session_id] : undefined}
           onRsvp={(status) => rsvp(item, status)}
           onAddToCalendar={() => sendToCalendar(item)}
           onEdit={() => setEditingMatchId(item.id)}
@@ -455,7 +453,7 @@ export default function MatchesScreen() {
       // predicate the row uses, because the sheet draws a rule above its footer
       // and a rule over an empty row is just a line across the screen.
       detailAction={
-        canLeave(item, userId ?? '', loadedAt) ? (
+        !(item.session_id && attendance === null) && canLeave(item, userId ?? '', loadedAt) ? (
           <LeaveButton busy={leavingMatchId === item.id} onPress={() => giveUpSeat(item)} />
         ) : undefined
       }
@@ -496,6 +494,13 @@ export default function MatchesScreen() {
           <ActivityIndicator style={{ marginTop: 40 }} />
         ) : (
           <>
+            {attendance === null && userId && upcoming.some(match => match.session_id) && (
+              <AttendanceRetry
+                sessionIds={meetupIds(matches)}
+                userId={userId}
+                onLoaded={answers => setAttendanceById(current => current ?? answers)}
+              />
+            )}
             <SectionHeader title="Upcoming" count={upcoming.length || undefined} />
             {upcoming.length > 0 ? (
               upcoming.map(rowFor)

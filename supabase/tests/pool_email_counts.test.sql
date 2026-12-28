@@ -42,6 +42,48 @@ insert into public.seasons(id, league_id, name) select season, league, 'Winter' 
 insert into public.league_sessions(id, season_id, sequence, date_time, location)
   select meetup, season, 1, now() + interval '7 days', 'Hall' from fixture;
 
+-- Check both email paths with two organizers, one also in the pool.
+savepoint organizer_email;
+do $$
+declare f fixture%rowtype; t uuid; action text;
+begin
+  select * into strict f from fixture;
+  perform pg_temp.act_as(f.org);
+  update public.league_members set is_regular=false,is_substitute=true
+    where league_id=f.league and profile_id in (f.sub,f.away);
+  update public.league_members set role='organizer',is_regular=false,is_substitute=true
+    where league_id=f.league and profile_id=f.overlap;
+  perform public.draw_league_session(f.meetup);
+  select id into strict t from public.matches where session_id=f.meetup;
+  perform pg_temp.act_as(f.overlap);
+  foreach action in array array['post','close'] loop
+    perform public.change_sub_pool(f.meetup,action,t);
+    if exists(select from public.notification_outbox where session_id=f.meetup
+         and recipient_id=f.overlap and sent_at is null)
+      or (select count(*) from public.notification_outbox where session_id=f.meetup
+         and sent_at is null and recipient_id=f.org and pool_message is not null)<>1
+      or (select count(distinct recipient_id) from public.notification_outbox where session_id=f.meetup
+         and sent_at is null and recipient_id in (f.sub,f.away) and pool_event is not null)<>2
+      then raise exception 'Incorrect recipients for %',action; end if;
+    update public.notification_outbox set sent_at=now() where session_id=f.meetup;
+  end loop;
+  perform pg_temp.act_as(f.sub);
+  perform public.change_sub_pool(f.meetup,'available');
+  if (select count(*) from public.notification_outbox where session_id=f.meetup and pool_available
+      and recipient_id in (f.org,f.overlap))<>2 then raise exception 'Missing organizer availability email'; end if;
+  update public.notification_outbox set sent_at=now() where session_id=f.meetup;
+  perform pg_temp.act_as(f.org);
+  perform public.change_sub_pool(f.meetup,'assign',t,f.sub);
+  update public.notification_outbox set created_at=now()-interval '4 minutes' where session_id=f.meetup;
+  if exists(select from public.notification_outbox where session_id=f.meetup and recipient_id=f.org and sent_at is null)
+    or not exists(select from public.pending_notifications where session_id=f.meetup
+      and recipient_name='All roles' and pool_message like '%was assigned%' and deliverable)
+    or not exists(select from public.pending_notifications where session_id=f.meetup
+      and recipient_name='Pool' and pool_message like 'Your seat%' and deliverable)
+    then raise exception 'Incorrect assignment emails'; end if;
+end $$;
+rollback to organizer_email;
+
 do $$
 declare f fixture%rowtype; t uuid;
 begin
