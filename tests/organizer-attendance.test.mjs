@@ -23,3 +23,8 @@ test('a substitute who is not a regular leaves the decline count unchanged', () 
 test('missing attendance stays unknown', () => {
   assert.equal(organizerAttendance(undefined, { people: [returning] }, regulars), undefined);
 });
+
+test('upcoming and past meetups keep attendance counts when pool data is unavailable', () => {
+  assert.deepEqual(organizerAttendance(answers, null, regulars), answers);
+  assert.deepEqual(organizerAttendance(answers, undefined, regulars), answers);
+});

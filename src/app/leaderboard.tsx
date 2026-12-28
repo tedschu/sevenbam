@@ -165,8 +165,8 @@ export default function LeaderboardScreen() {
         user ? fetchMyBearings(user.id) : null,
         user ? fetchMyLeagues(user.id, globalView) : [],
       ]);
-      const league = choice && (choice.league === null || mine.some((l) => l.id === choice.league))
-        ? choice.league : mine[0]?.id ?? null;
+      const unavailable = choice?.league != null && !mine.some((l) => l.id === choice.league);
+      const league = unavailable ? null : choice ? choice.league : mine[0]?.id ?? null;
       const available = league ? await fetchSeasons(league) : [];
       const season = choice?.league === league && choice.season === null ? null
         : (available.find((s) => s.id === choice?.season)
@@ -174,7 +174,7 @@ export default function LeaderboardScreen() {
       const standings = league ? await fetchLeagueStandings(league, season) : await fetchLeaderboard();
       if (request.current !== id) return;
       // Commit the selection with the chips so a failed switch keeps refresh in sync.
-      selection.current = choice;
+      selection.current = unavailable ? { league: null } : choice;
       setUserId(user?.id ?? null);
       if (profile) setMe(profile);
       setLeagues(mine);
@@ -182,7 +182,7 @@ export default function LeaderboardScreen() {
       setSeasons(available);
       setSeasonId(season);
       setRows(withRanks(standings));
-      setError(null);
+      setError(unavailable ? 'That league is unavailable in this view. Showing My stats.' : null);
     } catch (cause) {
       if (request.current === id) {
         setRows([]);
@@ -205,7 +205,7 @@ export default function LeaderboardScreen() {
         selection.current = { league, season };
         setIsLoading(true);
         // Clearing the params triggers this effect again with the selection captured.
-        router.setParams({ league: '', season: '' });
+        router.setParams({ league: undefined, season: undefined });
         return;
       }
       void load();

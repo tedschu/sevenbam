@@ -236,6 +236,8 @@ export function LeagueDetail({
   const pendingNotice = useRef(poolTarget);
   // A season switch must never pair the new standings link with the old draw.
   const [schedule, setSchedule] = useState<Awaited<ReturnType<typeof fetchSeasonMeetups>> | null>(null);
+  const [failedSeason, setFailedSeason] = useState<string | null>(null);
+  const [scheduleAttempt, setScheduleAttempt] = useState(0);
   const currentSchedule = schedule?.season === seasonId ? schedule : null;
   const sessions = currentSchedule?.sessions ?? [];
   const attendance = currentSchedule?.attendance;
@@ -244,6 +246,7 @@ export function LeagueDetail({
     const y = offsets.current[key];
     if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 12) });
   };
+  const [leagueFailed, setLeagueFailed] = useState(false);
   const [leagueLoaded, setLeagueLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -389,6 +392,7 @@ export function LeagueDetail({
         fetchLeagueMembers(league.id),
         fetchSeasons(league.id),
       ]);
+      setLeagueFailed(false);
       setLeagueLoaded(true);
       setMembers(roster);
       setSeasons(found);
@@ -399,8 +403,8 @@ export function LeagueDetail({
       const active = found.find((season) => season.status === 'active') ?? found[0] ?? null;
       setSeasonId((current) => current ?? active?.id ?? null);
       setError(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load this league.');
+    } catch {
+      setLeagueFailed(true);
     }
 
     // Never throws, and deliberately after the block above: neither of these is
@@ -456,6 +460,7 @@ export function LeagueDetail({
       let active = true;
 
       (async () => {
+        const season = seasonIdRef.current;
         await load();
         if (!active) return;
         setIsLoading(false);
@@ -463,8 +468,7 @@ export function LeagueDetail({
         // Both of these are quiet on failure for the same reason as `load`'s own
         // tail: what is already on screen is better than replacing a league with
         // an error because one of two follow-up reads did not land.
-        const season = seasonIdRef.current;
-        if (season) {
+        if (season && seasonIdRef.current === season) {
           try {
             const found = await fetchSeasonMeetups(season, userId);
             if (active && seasonIdRef.current === season) {
@@ -496,6 +500,7 @@ export function LeagueDetail({
     let active = true;
 
     (async () => {
+      setFailedSeason(null);
       if (!seasonId) {
         if (active) {
           setSchedule(null);
@@ -508,17 +513,15 @@ export function LeagueDetail({
         if (active) {
           setSchedule(found);
         }
-      } catch (cause) {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : 'Could not load meetups.');
-        }
+      } catch {
+        if (active) setFailedSeason(seasonId);
       }
     })();
 
     return () => {
       active = false;
     };
-  }, [seasonId, userId]);
+  }, [seasonId, userId, scheduleAttempt]);
 
   const reloadSessions = useCallback(async () => {
     if (!seasonId) return;
@@ -1273,7 +1276,14 @@ export function LeagueDetail({
             />
           </View>
         )}
-        {seasonId && !currentSchedule && !isLoading && !error ? <ActivityIndicator /> : null}
+        {seasonId && !currentSchedule && !isLoading ? (
+          failedSeason === seasonId ? (
+            <Card gap={10}>
+              <Text style={designText.bodyStrong}>Couldn’t load meetups for {activeSeason?.name ?? 'this season'}.</Text>
+              <Button label="Retry meetups" variant="soft" onPress={() => setScheduleAttempt(n => n + 1)} />
+            </Card>
+          ) : <ActivityIndicator />
+        ) : null}
         {!canRun && activeSeason ? <TextLink icon="bars" label="Season standings" onPress={openStandings} /> : null}
 
       {/* Stated once, at the top, before anything below it looks broken for no
@@ -1340,11 +1350,28 @@ export function LeagueDetail({
       ) : null}
 
       {isLoading ? <ActivityIndicator style={styles.centered} /> : null}
+      {leagueFailed && !isLoading ? (
+        <Card gap={10}>
+          <Text style={designText.bodyStrong}>Couldn’t load league members and seasons.</Text>
+          <Button label="Retry league" variant="soft" onPress={async () => {
+            setIsLoading(true);
+            try {
+              await load();
+            } finally {
+              setIsLoading(false);
+            }
+          }} />
+          {canRun && !activeSeason && !seasonDraft ? (
+            <TextLink icon="plus" label="New season"
+              onPress={() => setSeasonDraft({ id: null, count_substitutes: true, name: '' })} />
+          ) : null}
+        </Card>
+      ) : null}
 
       {/* Seasons. A league with none yet shows nothing to switch between, so the
           picker only appears once there is a choice to make. */}
       <View style={{ gap: 10 }}>
-        {canRun && leagueLoaded && !seasons.length && !seasonDraft ? (
+        {canRun && leagueLoaded && !leagueFailed && !seasons.length && !seasonDraft ? (
           <Card gap={12}>
             <Text style={[designText.bodyStrong, { color: designColors.ink }]}>Start your first season</Text>
             <Text style={[designText.body, { color: designColors.inkMuted }]}>
