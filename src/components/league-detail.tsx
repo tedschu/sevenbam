@@ -1398,7 +1398,7 @@ export function LeagueDetail({
               ))}
             </View>
             <ThemedText type="small">
-              Applies to all results this season. Every score stays on the table card and in All matches.
+              This changes season and All seasons totals. Scores and places on each table card stay the same.
             </ThemedText>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button

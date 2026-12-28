@@ -510,6 +510,10 @@ begin
       and games_played=1 and total_points=40 and wins=0)
     or not exists(select from public.league_standings where league_id=v_league
       and player_id=v_player and games_played=1)
+    or (select count(*) from public.season_standings
+        where league_id=v_league and player_id=v_player and games_played=1
+          and (season_id is null or season_id=(select season_id from public.league_sessions where id=v_session))
+          and total_points=(select score from public.match_players where match_id=v_table and player_id=v_player))<>2
     then raise exception 'Ad hoc tag changed scoring'; end if;
   reset role;
 end $$;

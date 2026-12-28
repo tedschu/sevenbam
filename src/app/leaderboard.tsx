@@ -278,7 +278,7 @@ export default function LeaderboardScreen() {
               ? seasons.find((s) => s.id === seasonId)?.count_substitutes
                 ? 'Substitute scores count this season.'
                 : 'Substitute scores are excluded this season.'
-              : 'Includes one-off league matches and follows each season’s scoring rules.'}
+              : 'Only league meetups count. Each season uses its own substitute scoring rule.'}
           </Text>
         </>
       ) : null}
