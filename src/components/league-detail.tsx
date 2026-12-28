@@ -123,6 +123,7 @@ import {
   parseTimeOfDay,
   SEATS_PER_MATCH,
 } from '@/lib/matches';
+import { loadSeasonSchedule } from '@/lib/season-schedule';
 import { fetchSeasonPool } from '@/lib/substitute-pool';
 import { fetchPlaceDetails } from '@/lib/places';
 import {
@@ -170,11 +171,11 @@ function toTimestamp(date: string, time: string): string | null {
  * invisible as the first.
  */
 async function fetchSeasonMeetups(seasonId: string, userId: string) {
-  const [sessions, pool, shared] = await Promise.all([
+  const [sessions, pool, shared] = await loadSeasonSchedule(
     fetchSessions(seasonId),
-    fetchSeasonPool(seasonId).catch(() => null),
-    fetchSharedRegistrations(seasonId).catch(() => null),
-  ]);
+    fetchSeasonPool(seasonId),
+    fetchSharedRegistrations(seasonId),
+  );
   for (const session of sessions) session.pool = pool ? pool[session.id] : null;
   // Never fatal: a league screen without its counts is still a league screen,
   // and the meetups themselves have already arrived.
