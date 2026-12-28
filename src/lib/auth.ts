@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 
+import { inviteRedirect } from './invite-redirect';
 import { appleCredential, googleIdToken, nativeGoogleAvailable } from './native-sign-in';
 import { landingHash, recoveryClient, supabase } from './supabase';
 
@@ -261,9 +262,7 @@ export async function signInWithGoogle() {
 
   const redirectTo =
     Platform.OS === 'web'
-      ? // Back to the page the member started on, not a hardcoded host, so the
-        // same build works on localhost and on the deployed site.
-        window.location.origin
+      ? inviteRedirect(window.location.href)
       : Linking.createURL('/');
 
   const { data, error } = await supabase.auth.signInWithOAuth({

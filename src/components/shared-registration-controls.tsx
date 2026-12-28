@@ -20,15 +20,17 @@ export function SharedRegistrationSetup({ available, busy, onCreate }: { availab
     <Button label="Cancel" variant="plain" disabled={busy} onPress={()=>{setSelected([]);setOpen(false);}} />
   </InsetWell>;
 }
-export function SharedMeetupControls({ pair, plan, name, organizer, editable=true, drawn=false, busy=false, onChoose }: { pair: Pick<SharedRegistration,'first_player'|'second_player'>; plan: SharedAttendance; name:(id:string)=>string; organizer:boolean; editable?:boolean; drawn?:boolean; busy?:boolean; onChoose:(choice:SharedChoice)=>void }) {
+export function SharedMeetupControls({ pair, plan, name, organizer, regulars, editable=true, drawn=false, busy=false, onChoose }: { pair: Pick<SharedRegistration,'first_player'|'second_player'>; plan: SharedAttendance; name:(id:string)=>string; organizer:boolean; regulars?: ReadonlySet<string>; editable?:boolean; drawn?:boolean; busy?:boolean; onChoose:(choice:SharedChoice)=>void }) {
+  const firstEligible = !regulars || regulars.has(pair.first_player);
+  const secondEligible = !regulars || regulars.has(pair.second_player);
   const first=name(pair.first_player),second=name(pair.second_player);
   return <InsetWell style={{gap:8}}>
     <Text style={[text.bodyStrong,{color:colors.ink}]}>{first} & {second} · Shared registration</Text>
     <Text style={[text.meta,{color:colors.inkMuted}]}>{plan.extra==='requested' ? `${plan.primary ? name(plan.primary) : first} is confirmed. Extra seat pending approval.` : plan.extra==='approved' ? 'Both players are confirmed.' : plan.primary ? `${name(plan.primary)} is ${plan.answered === false ? 'scheduled' : 'confirmed'} for the shared seat.` : 'Neither player is attending.'}</Text>
     {editable && <>
-      <Button label={`${first} only`} active={plan.primary===pair.first_player&&plan.extra==='none'} disabled={busy} onPress={()=>onChoose('first')} />
-      <Button label={`${second} only`} active={plan.primary===pair.second_player&&plan.extra==='none'} disabled={busy} onPress={()=>onChoose('second')} />
-      <Button label="Both playing" active={plan.extra!=='none'} disabled={busy} onPress={()=>onChoose('both')} />
+      <Button label={`${first} only`} active={plan.primary===pair.first_player&&plan.extra==='none'} disabled={busy || !firstEligible} onPress={()=>onChoose('first')} />
+      <Button label={`${second} only`} active={plan.primary===pair.second_player&&plan.extra==='none'} disabled={busy || !secondEligible} onPress={()=>onChoose('second')} />
+      <Button label="Both playing" active={plan.extra!=='none'} disabled={busy || !(firstEligible && secondEligible)} onPress={()=>onChoose('both')} />
       <Button label="Neither playing" active={!plan.primary} disabled={busy} onPress={()=>onChoose('neither')} />
       {organizer && plan.extra==='requested' && <><Button label="Approve extra seat" variant="dark" disabled={busy} onPress={()=>onChoose('approve')} /><Button label="Decline extra seat" variant="plain" disabled={busy} onPress={()=>onChoose('decline')} /></>}
       {drawn && <Text style={[text.meta,{color:colors.inkMuted}]}>Changing attendance releases any departing seat. Ask the organizer to redraw for added players.</Text>}

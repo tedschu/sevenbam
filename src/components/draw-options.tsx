@@ -39,7 +39,7 @@ export function DrawOptions({ session, going, busy, cancel, draw }: {
         )}
       </View>
       <ThemedText type="small">{choices.find(([value]) => value === rule)?.[2]}</ThemedText>
-      {count > 0 && <ThemedText type="smallBold">
+      {going !== undefined && count > 0 && <ThemedText type="smallBold">
         {rule === 'full' && missing ? `Estimated shortfall · ${missing} more needed`
           : `Estimated players per table · ${sizes.join(' / ')}`}
       </ThemedText>}
@@ -47,9 +47,9 @@ export function DrawOptions({ session, going, busy, cancel, draw }: {
         Reshuffling replaces manual moves, keeps seated substitutes and closes pool posts.
         {session.subs_open > 0 ? ' All remaining openings will appear on Browse until the meetup starts.' : ' Open seats stay private.'}
       </ThemedText>}
-      {count === 0 && !session.tables && <ThemedText type="small">No players are going yet.</ThemedText>}
+      {going !== undefined && count === 0 && !session.tables && <ThemedText type="small">No players are going yet.</ThemedText>}
       {!!error && <ThemedText accessibilityRole="alert" type="smallBold">{error}</ThemedText>}
-      <GradientButton label={session.tables ? 'Confirm reshuffle' : 'Confirm draw'} busy={busy} disabled={going === undefined || (!session.tables && count === 0)}
+      <GradientButton label={session.tables ? 'Confirm reshuffle' : 'Confirm draw'} busy={busy} disabled={!session.tables && (going === undefined || count === 0)}
         onPress={() => draw(rule).catch(e => setError(e instanceof Error ? e.message : 'Could not draw tables.'))} />
       <Button variant="plain" label="Cancel" onPress={cancel} disabled={busy} />
     </InsetWell>

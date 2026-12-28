@@ -895,6 +895,11 @@ export type Database = {
       }
     }
     Functions: {
+      preview_league_invite: { Args: { p_token: string }; Returns: Json }
+      remove_league_member: {
+        Args: { p_league_id: string; p_profile_id: string }
+        Returns: number
+      }
       create_shared_registration: { Args: { p_season_id: string; p_first_player: string; p_second_player: string }; Returns: string }
       remove_shared_registration: { Args: { p_registration_id: string }; Returns: undefined }
       set_shared_registration_attendance: { Args: { p_registration_id: string; p_session_id: string; p_choice: string }; Returns: undefined }

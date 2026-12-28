@@ -116,11 +116,15 @@ export function PublicLeagueSheet({
       <SheetSection title="How a league works">
         <Text style={[text.meta, { color: colors.inkMuted }]}>
           Meetups are scheduled by the organizer, and the tables are drawn — you are
-          seated with different people each time rather than picking a seat. Every
-          table you play counts toward the league&apos;s own standings.
+          seated with different people each time rather than picking a seat. Regular players are assumed to attend unless they opt out. Their scores count toward the season standings; the organizer decides whether substitute scores count.
         </Text>
       </SheetSection>
 
+      {league.is_member || full ? null : (
+        <SheetSection title="Contact information">
+          <Text style={[text.meta, { color: colors.inkMuted }]}>Joining shares your email address with the league organizers so they can send updates. Other players do not see it.</Text>
+        </SheetSection>
+      )}
       {league.is_member || full ? null : (
         <SheetFooter>
           <GradientButton label="Join league" onPress={onJoin} busy={busy} style={{ flex: 1 }} />

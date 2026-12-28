@@ -641,6 +641,9 @@ export default function BrowseMatchesScreen() {
             else. Browse is where every new member lands, which is why it is here
             rather than on the profile screen they have no reason to visit yet. */}
         <ProfileSetupBanner />
+        {organizedLeagues.some(league => !league.archived_at) && (
+          <Button label="Manage my leagues" icon="trophy" variant="soft" onPress={() => router.navigate('/leagues')} />
+        )}
 
         <View style={{ gap: 10 }}>
           {hasOrigin ? (

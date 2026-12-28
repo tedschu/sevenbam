@@ -409,6 +409,14 @@ export async function updateLeagueMember(
   if (error) throw error;
 }
 
+export async function removeLeagueMember(leagueId: string, profileId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('remove_league_member', {
+    p_league_id: leagueId, p_profile_id: profileId,
+  });
+  if (error) throw new Error(error.message);
+  return data ?? 0;
+}
+
 export async function leaveLeague(leagueId: string, userId: string) {
   const { error } = await supabase
     .from('league_members')
@@ -700,12 +708,24 @@ export async function drawSession(sessionId: string, rule: TableRule): Promise<n
   return (data as number) ?? 0;
 }
 
+export async function previewLeagueInvite(token: string) {
+  const { data, error } = await supabase.rpc('preview_league_invite', { p_token: token.trim() });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.name !== 'string') {
+    throw new Error('That invite link is not valid. Ask your organizer for a new link.');
+  }
+  return {
+    name: data.name,
+    leagueId: typeof data.memberLeagueId === 'string' ? data.memberLeagueId : undefined,
+  };
+}
+
 export async function joinLeagueWithToken(token: string): Promise<string> {
   const { data, error } = await supabase.rpc('join_league_with_token', {
     p_token: token.trim(),
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return data as string;
 }
 
@@ -795,8 +815,9 @@ export function inviteTokenFromUrl(): string | null {
 export async function rememberPendingInvite(token: string) {
   try {
     await AsyncStorage.setItem(PendingInviteKey, token);
+    return true;
   } catch {
-    // Worst case the member opens the link again once signed in.
+    return false;
   }
 }
 
