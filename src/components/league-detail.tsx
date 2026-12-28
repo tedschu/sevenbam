@@ -48,6 +48,8 @@ import {
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
+import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
+import { SubstitutePool } from '@/components/substitute-pool';
 import { TablePlacement } from '@/components/table-placement';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -74,14 +76,14 @@ import {
   leaveLeague,
   acknowledgeRoleChange,
   setLeagueArchived,
-  setLeagueRole,
+  updateLeagueMember,
   updateLeague,
   updateLeagueVisibility,
   setSessionSeating,
   updateSession,
   type LeagueFootprint,
   type LeagueMember,
-  type LeagueRole,
+  type MembershipChange,
   type LeagueSession,
   type MyLeague,
   type SessionTable,
@@ -116,6 +118,7 @@ import {
   parseTimeOfDay,
   SEATS_PER_MATCH,
 } from '@/lib/matches';
+import { fetchSeasonPool } from '@/lib/substitute-pool';
 import { fetchPlaceDetails } from '@/lib/places';
 import {
   describeMonthly,
@@ -162,7 +165,11 @@ function toTimestamp(date: string, time: string): string | null {
  * invisible as the first.
  */
 async function fetchSeasonMeetups(seasonId: string, userId: string) {
-  const sessions = await fetchSessions(seasonId);
+  const [sessions, pool] = await Promise.all([
+    fetchSessions(seasonId),
+    fetchSeasonPool(seasonId).catch(() => null),
+  ]);
+  for (const session of sessions) session.pool = pool ? pool[session.id] : null;
   // Never fatal: a league screen without its counts is still a league screen,
   // and the meetups themselves have already arrived.
   const attendance = await fetchSessionAttendance(
@@ -182,6 +189,7 @@ export function LeagueDetail({
   userId,
   onBack,
   onChanged,
+  poolTarget,
   requestedMeetup,
   onMeetupRequestHandled,
 }: {
@@ -190,6 +198,7 @@ export function LeagueDetail({
   onBack: () => void;
   /** Called when membership or the league's name changes, so the list behind this can refresh. */
   onChanged: () => void;
+  poolTarget?: PoolUpdate | null;
   requestedMeetup?: string | null;
   onMeetupRequestHandled?: () => void;
 }) {
@@ -221,7 +230,9 @@ export function LeagueDetail({
 
   const [members, setMembers] = useState<LeagueMember[]>([]);
   const [seasons, setSeasons] = useState<Season[]>([]);
-  const [seasonId, setSeasonId] = useState<string | null>(null);
+  const [seasonId, setSeasonId] = useState<string | null>(poolTarget?.season_id ?? null);
+  const { acknowledge } = usePoolUpdates();
+  const pendingNotice = useRef(poolTarget);
   const [sessions, setSessions] = useState<LeagueSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -521,8 +532,10 @@ export function LeagueDetail({
   const answer = async (session: LeagueSession, status: Availability) => {
     setBusy(`rsvp-${session.id}`);
     try {
-      await setAttendance(session.id, status);
+      const left = await setAttendance(session.id, status);
+      if (left && openSeating === session.id) setTables([]);
       await reloadSessions();
+      if (left) await refreshSeating(session.id);
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save that.');
@@ -1054,18 +1067,18 @@ export function LeagueDetail({
   };
 
   /**
-   * Hands the league to another member, or takes it back.
+   * Refresh both membership and meetup counts after a role change.
    *
    * `onChanged` on every path, not only when it was your own row: the parent
    * holds this league's `role` and the screen's own controls are drawn from it,
    * so stepping down has to leave the list behind refreshed rather than showing a
    * league you no longer run as one you do.
    */
-  const changeRole = async (member: LeagueMember, role: LeagueRole) => {
+  const changeRole = async (member: LeagueMember, changes: MembershipChange) => {
     setBusy(`role-${member.profile_id}`);
     try {
-      await setLeagueRole(league.id, member.profile_id, role);
-      await load();
+      await updateLeagueMember(league.id, member.profile_id, changes);
+      await Promise.all([load(), reloadSessions()]);
       onChanged();
       setError(null);
     } catch (cause) {
@@ -1181,7 +1194,7 @@ export function LeagueDetail({
       {/* The ribbon is placed a little tighter than the tab screens', per the
           handoff's placement table — this screen leads with a back button rather
           than an app mark, so the curve has less to clear. */}
-      <ScreenScaffold scrollRef={scrollRef} ribbon="compact" ribbonStyle={{ top: -30, right: -90 }}>
+      <ScreenScaffold scrollRef={scrollRef}>
         {/* Back and share. The share sheet hands over the same invite link the
             card below copies, so the two cannot describe different leagues. */}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -1253,6 +1266,7 @@ export function LeagueDetail({
           <StatTile
             value={activeSeason ? activeSeason.name.replace(/^Season\s*/i, '') : '—'}
             label="Season"
+            multiline
             edgeColor={designColors.coral}
             /* Not pressable. The handoff has this tile open a season picker sheet,
                which does not exist yet — the seasons are chosen from the row of
@@ -1604,6 +1618,10 @@ export function LeagueDetail({
           {sessions.map((session, index) => {
             const drawn = session.tables > 0;
             const expected = here(session).expected_tables;
+            const confirmedSubs = session.pool?.people.filter(p => p.seated_at !== null) ?? [];
+            const subSeated = confirmedSubs.some(p => p.id === userId);
+            const hasPosts = session.pool?.tables.some(t => t.posted > 0);
+            const poolMember = members.some(m => m.profile_id === userId && m.is_substitute);
             /**
              * §8's second open question, answered from the data: a table is
              * `completed` once its card is entered, and `played` is true as soon
@@ -1623,7 +1641,7 @@ export function LeagueDetail({
                the card while the tables are still packing up is the case to
                design for. */
             const canScore = canRun && drawn && (canceled ? session.played : isPast(session));
-            /* The note explaining Draw and Ask subs, on the first meetup that
+            /* The note explaining Draw and the pool, on the first meetup that
                still has them rather than on every card. The handoff puts it under
                each one; repeated down a season of six meetups it becomes a wall,
                and it is the same two sentences every time. */
@@ -1631,7 +1649,14 @@ export function LeagueDetail({
               sessions.findIndex((other) => !other.played && !other.canceled_at) === index && canRun;
 
             return (
-              <Card key={session.id}>
+              <Card key={session.id}
+                onLayout={event => {
+                  const notice = pendingNotice.current;
+                  if (notice?.session_id !== session.id || !session.pool) return;
+                  pendingNotice.current = null;
+                  scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 12), animated: false });
+                  acknowledge(notice);
+                }}>
                 <CardHeading
                   date={new Date(session.date_time)}
                   edgeColor={tint}
@@ -1640,7 +1665,7 @@ export function LeagueDetail({
                   meta={[
                     formatWhen(session.date_time, session.time_zone),
                     isOrganizer && !canceled
-                      ? `${here(session).going} in${
+                      ? `${here(session).going + confirmedSubs.length} in${
                           here(session).not_going > 0 ? ` · ${here(session).not_going} out` : ''
                         }`
                       : null,
@@ -1740,7 +1765,7 @@ export function LeagueDetail({
                             <ThemedText type="label" themeColor="textSecondary">
                               {table.seats.length}/{SEATS_PER_MATCH}
                             </ThemedText>
-                            {table.needs_sub ? <Pill label="Open to subs" tone="hosting" /> : null}
+                            {table.needs_sub ? <Pill label="Public opening" tone="hosting" /> : null}
                             {table.status === 'completed' ? <Pill label="Played" tone="neutral" /> : null}
                             {table.status === 'canceled' ? <Pill label="Canceled" tone="sub" /> : null}
                           </View>
@@ -1806,9 +1831,30 @@ export function LeagueDetail({
                   </View>
                 ) : null}
 
-                {canRun && subPrompt?.sessionId === session.id && !canceled && !isPast(session) ? (
+                {session.pool === null && (canRun || poolMember) && !canceled && !isPast(session) ? (
+                  <Button label="Retry loading substitute pool" variant="plain" onPress={() => reloadSessions().catch(() => setError('Could not reload meetups.'))} />
+                ) : null}
+                {!isArchived && !session.played && !isPast(session) && session.pool ? (
+                  <SubstitutePool
+                    sessionId={session.id}
+                    board={session.pool}
+                    userId={userId}
+                    organizer={canRun}
+                    drawn={drawn}
+                    published={session.subs_open > 0}
+                    canceled={canceled}
+                    refresh={async () => {
+                      setSubPrompt(null);
+                      await reloadSessions();
+                      await refreshSeating(session.id);
+                    }}
+                    onPublic={() => toggleSubs(session)}
+                  />
+                ) : null}
+
+                {canRun && !hasPosts && session.pool && subPrompt?.sessionId === session.id && !canceled && !isPast(session) ? (
                   <InsetWell>
-                    <ThemedText type="defaultSemiBold">Publish substitute openings?</ThemedText>
+                    <ThemedText type="defaultSemiBold">Publish remaining seats to public Browse?</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
                       Anyone signed in can see the date, time, general area and open seats. The exact venue and players stay private until they join.
                     </ThemedText>
@@ -1828,10 +1874,8 @@ export function LeagueDetail({
                   </InsetWell>
                 ) : null}
 
-                {/* Everybody answers, including the organizer — they play too.
-                    Going is the default and stays unmarked until it is chosen, so
-                    the row does not claim an answer nobody gave. */}
-                {isPast(session) || canceled || isViewer ? null : busy === `rsvp-${session.id}` ? (
+                {isPast(session) || canceled || isViewer || !here(session).isRegular || subSeated ? null
+                  : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1901,21 +1945,6 @@ export function LeagueDetail({
                         />
                       )}
 
-                      {/* Offered once there is a drawn table with an empty chair.
-                          Before the draw there is nothing to open, and the fix for
-                          being short beforehand is simply to draw fewer tables. */}
-                      {drawn && (session.subs_open > 0 || (!session.played && !isPast(session))) ? (
-                        <Button
-                          variant="plain"
-                          icon="users"
-                          label={session.subs_open > 0 ? "Stop recruiting" : "Ask subs"}
-                          busy={busy === `subs-${session.id}`}
-                          active={session.subs_open > 0}
-                          onPress={() => toggleSubs(session)}
-                          style={{ flex: 1, paddingHorizontal: 0 }}
-                        />
-                      ) : null}
-
                       {/* Offered whether or not the tables are drawn, because the
                           draw is exactly when moving it matters — the details are
                           already copied onto four matches by then. */}
@@ -1967,7 +1996,7 @@ export function LeagueDetail({
                         chipFg: designPillTones.draw.fg,
                         term: drawLabel,
                         body:
-                          'deals everyone coming into tables of four and adds each table to their ' +
+                          'deals attending regulars into tables of four and adds each table to their ' +
                           "My Matches. It locks once a table is played, so scores can't be erased.",
                       },
                       {
@@ -1975,10 +2004,9 @@ export function LeagueDetail({
                         chipBg: designColors.white,
                         chipFg: designColors.ink,
                         chipBorder: true,
-                        term: 'Ask subs',
+                        term: 'Substitute pool',
                         body:
-                          "lists this meetup's empty seats in Browse for players outside the " +
-                          'league. Tap again to stop.',
+                          "lets you assign available subs or post seats privately. Use public Browse only if you still need players.",
                       },
                     ]}
                   />
@@ -1989,49 +2017,77 @@ export function LeagueDetail({
         </>
       ) : null}
 
-        <SectionHeader title="Members" />
+      <SectionHeader title="Members" />
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Regular players attend by default. Only regulars enter the automatic draw, even if
+          they also organize or substitute. Changes apply at the next draw.
+        </ThemedText>
+        {canRun ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            To switch roles, turn on the new role first. For a non-playing organizer, turn
+            off both playing roles.
+          </ThemedText>
+        ) : null}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
-          /**
-           * The last organizer keeps the role whatever the button says, because
-           * the trigger refuses it — so the control is not drawn at all rather
-           * than offered and then rejected. The note under the roster explains
-           * the absence, which a missing button cannot do by itself.
-           */
-          const canChangeRole = canRun && (!theyOrganize || organizers.length > 1);
+          const hasPlayingRole = member.is_regular || member.is_substitute;
+          const canChangeRole = canRun && (!theyOrganize || (organizers.length > 1 && hasPlayingRole));
+          const saving = busy === `role-${member.profile_id}`;
 
           return (
             <View
               key={member.profile_id}
               style={[
-                styles.memberRow,
+                { gap: 8 },
                 index > 0 && {
                   borderTopWidth: 1,
                   borderTopColor: designColors.divider,
                   paddingTop: 12,
                 },
               ]}>
-              <Avatar person={member.profile ?? { name: null }} size={40} ring={designColors.white} />
-              <ThemedText type="default" numberOfLines={1} style={styles.memberName}>
-                {member.profile?.name ?? 'Unnamed member'}
-                {isYou ? ' (you)' : ''}
-              </ThemedText>
-              {theyOrganize ? <Pill label="Organizer" tone="info" /> : null}
-
-              {busy === `role-${member.profile_id}` ? (
-                <ActivityIndicator />
-              ) : canChangeRole ? (
-                <Button
-                  variant="plain"
-                  size="xs"
-                  /* "Make member" rather than "Remove": next to a name, on a row
-                     that an organizer can also delete people from, "remove" reads
-                     as throwing them out of the league altogether. */
-                  label={theyOrganize ? (isYou ? 'Step down' : 'Make member') : 'Make organizer'}
-                  onPress={() => changeRole(member, theyOrganize ? 'member' : 'organizer')}
-                />
+              <View style={styles.memberRow}>
+                <Avatar person={member.profile ?? { name: null }} size={40} ring={designColors.white} />
+                <View style={styles.memberName}>
+                  <ThemedText type="default">
+                    {member.profile?.name ?? 'Unnamed member'}
+                    {isYou ? ' (you)' : ''}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {[
+                      theyOrganize && (hasPlayingRole ? 'Organizer' : 'Non-playing organizer'),
+                      member.is_regular && 'Regular player',
+                      member.is_substitute && 'Substitute pool',
+                    ].filter(Boolean).join(' · ')}
+                  </ThemedText>
+                </View>
+                {saving ? (
+                  <ActivityIndicator />
+                ) : canChangeRole ? (
+                  <Button
+                    variant="plain"
+                    size="xs"
+                    label={theyOrganize ? (isYou ? 'Step down' : 'Make member') : 'Make organizer'}
+                    onPress={() => changeRole(member, { role: theyOrganize ? 'member' : 'organizer' })}
+                  />
+                ) : null}
+              </View>
+              {canRun ? (
+                <>
+                  <Toggle
+                    label="Regular player"
+                    value={member.is_regular}
+                    disabled={!!busy || (!theyOrganize && !member.is_substitute)}
+                    onValueChange={(is_regular) => changeRole(member, { is_regular })}
+                  />
+                  <Toggle
+                    label="Substitute pool"
+                    value={member.is_substitute}
+                    disabled={!!busy || (!theyOrganize && !member.is_regular)}
+                    onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
+                  />
+                </>
               ) : null}
             </View>
           );

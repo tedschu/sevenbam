@@ -608,8 +608,6 @@ export default function BrowseMatchesScreen() {
   return (
     <>
       <ScreenScaffold
-        ribbon="hero"
-        animateRibbon
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}>
         <ScreenHeader
           logo={AppMark}

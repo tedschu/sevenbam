@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
+import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { LeagueDetail } from '@/components/league-detail';
 import { initialsOf } from '@/components/match-card';
 import { LeagueRowCard } from '@/components/kit/cards';
@@ -184,7 +185,14 @@ function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void 
 
 export default function LeaguesScreen() {
   const globalView = useGlobalView();
-  const { editLeague, editMeetup } = useLocalSearchParams<{ editLeague?: string; editMeetup?: string }>();
+  const { updates, refresh } = usePoolUpdates();
+  const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  const { editLeague, editMeetup, poolSession } = useLocalSearchParams<{
+    editLeague?: string;
+    editMeetup?: string;
+    poolSession?: string;
+  }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
@@ -236,10 +244,32 @@ export default function LeaguesScreen() {
     }, [load])
   );
 
+  const openUpdate = useCallback((update: PoolUpdate) => {
+    setPoolTarget(update);
+    setOpenLeagueId(update.league_id);
+    setRequestedMeetup(null);
+    if (!leagues.some(l => l.id === update.league_id)) load();
+  }, [leagues, load]);
+
+  // Email links outlive the badge. Resolve the recipient's latest notice
+  // even after it was acknowledged on another device.
+  useFocusEffect(useCallback(() => {
+    if (!poolSession || isLoading || !userId) return;
+    let active = true;
+    void supabase.rpc('unread_pool_updates', { p_linked_session: poolSession }).then(({ data, error }) => {
+      if (!active) return;
+      if (data?.[0]) openUpdate(data[0]);
+      else setError(error ? 'Could not load this meetup. Please try again.' : 'This meetup is no longer available.');
+      router.setParams({ poolSession: '' });
+    });
+    return () => { active = false; };
+  }, [poolSession, isLoading, userId, openUpdate]));
+
   // Both id parameters identify the exact meetup, even in a different season.
   // Clear the URL request once captured so returning to this tab won't reopen it.
   useFocusEffect(useCallback(() => {
     if (typeof editLeague === 'string' && editLeague && typeof editMeetup === 'string' && editMeetup) {
+      setPoolTarget(null);
       setOpenLeagueId(editLeague);
       setRequestedMeetup(editMeetup);
       router.setParams({ editLeague: '', editMeetup: '' });
@@ -280,21 +310,32 @@ export default function LeaguesScreen() {
   const archived = leagues.filter((league) => league.archived_at !== null);
 
   if (openLeague && userId) {
+    const back = () => {
+      setPoolTarget(null);
+      setRequestedMeetup(null);
+      setOpenLeagueId(null);
+    };
     return (
-      <LeagueDetail
-        key={openLeague.id}
-        league={openLeague}
-        userId={userId}
-        requestedMeetup={requestedMeetup}
-        onMeetupRequestHandled={handleMeetupRequest}
-        onBack={() => { setRequestedMeetup(null); setOpenLeagueId(null); }}
-        onChanged={load}
-      />
+      <>
+        {updates.some(item => item.notice_id !== poolTarget?.notice_id) && (
+          <Button variant="soft" label="View new substitute updates" onPress={back} />
+        )}
+        <LeagueDetail
+          key={poolTarget?.notice_id ?? openLeague.id}
+          league={openLeague}
+          userId={userId}
+          poolTarget={poolTarget}
+          requestedMeetup={requestedMeetup}
+          onMeetupRequestHandled={handleMeetupRequest}
+          onBack={back}
+          onChanged={load}
+        />
+      </>
     );
   }
 
   return (
-    <ScreenScaffold ribbon="compact">
+    <ScreenScaffold>
       <ScreenHeader
         logo={AppMark}
         initials={initialsOf(me.name)}
@@ -317,15 +358,17 @@ export default function LeaguesScreen() {
 
       {isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
+      <PoolInbox onOpen={openUpdate} />
+
       {live.map((league) => (
-        <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+        <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
       ))}
 
       {archived.length > 0 ? (
         <>
           <SectionHeader title="Archived" />
           {archived.map((league) => (
-            <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+            <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
           ))}
         </>
       ) : null}

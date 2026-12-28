@@ -14,13 +14,10 @@ export type Availability = 'in' | 'out';
 export type SessionAttendance = {
   /** What the signed-in member has said, or null if they have not answered. */
   mine: Availability | null;
-  /** Members of the league, closed accounts excluded. */
+  /** Only regular players have a standing commitment to this meetup. */
+  isRegular: boolean;
   roster: number;
-  /**
-   * Everyone who has not said they are out — which is everyone, until somebody
-   * says otherwise. Joining a league is the commitment; the only news is when a
-   * member cannot make one of its meetups.
-   */
+  /** Regular players who have not opted out. */
   going: number;
   not_going: number;
   /** What a draw would produce right now. */
@@ -29,6 +26,7 @@ export type SessionAttendance = {
 
 export const EmptyAttendance: SessionAttendance = {
   mine: null,
+  isRegular: false,
   roster: 0,
   going: 0,
   not_going: 0,
@@ -52,7 +50,7 @@ export async function fetchSessionAttendance(
   const [summary, mine] = await Promise.all([
     supabase
       .from('session_attendance_summary')
-      .select('session_id, roster, going, not_going, expected_tables')
+      .select('session_id, is_regular, roster, going, not_going, expected_tables')
       .in('session_id', sessionIds),
     supabase
       .from('session_attendance')
@@ -72,7 +70,8 @@ export async function fetchSessionAttendance(
   for (const row of summary.data ?? []) {
     if (!row.session_id) continue;
     byId[row.session_id] = {
-      mine: answers.get(row.session_id) ?? null,
+      isRegular: !!row.is_regular,
+      mine: row.is_regular ? answers.get(row.session_id) ?? null : null,
       roster: row.roster ?? 0,
       going: row.going ?? 0,
       not_going: row.not_going ?? 0,

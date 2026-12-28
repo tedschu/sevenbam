@@ -96,8 +96,8 @@ function MatchActions({
   leaving: boolean;
   /** The instant the list was classified against — see `loadedAt`. */
   now: number;
-  /** What this member has said about the meetup behind a league table. */
-  going: Availability | null;
+  /** Null for a non-regular member, undefined without a visible meetup. */
+  going: Availability | null | undefined;
   onRsvp: (status: Availability) => void;
   onAddToCalendar: () => void;
   onEdit: () => void;
@@ -106,6 +106,8 @@ function MatchActions({
   onLeave: () => void;
 }) {
   const isHost = match.host_id === userId;
+  // A regular can opt out and later claim a substitute seat.
+  const substituteSeat = (going === null || going === 'out') && isSeated(match, userId);
   const scored = match.players.some((player) => player.score !== null);
   /**
    * Two different questions, which the old code answered with one variable.
@@ -164,7 +166,9 @@ function MatchActions({
           "leaving" — leaving a table you were dealt into sounds like leaving the
           league, and it writes the same attendance record the league screen does.
           One concept in two places, so the two can never disagree. */}
-      {match.session_id && !isPast && !isClosed ? (
+      {match.session_id && substituteSeat && !isPast && !isClosed ? (
+        <Button variant="plain" label="Release my seat" busy={leaving} onPress={() => onRsvp('out')} />
+      ) : match.session_id && going && !isPast && !isClosed ? (
         <RsvpButtons
           going={going}
           busy={leaving}
@@ -192,20 +196,12 @@ function RsvpButtons({
   onGoing,
   onAway,
 }: {
-  going: Availability | null;
+  going: Availability;
   busy: boolean;
   onGoing: () => void;
   onAway: () => void;
 }) {
   if (busy) return <ActivityIndicator />;
-
-  /**
-   * Going is shown as chosen until somebody says otherwise, because it is not
-   * merely the assumption — joining the league was the commitment, and this
-   * control exists to take it back rather than to make it. An unmarked pair would
-   * ask a question that has already been answered.
-   */
-  const answer = going ?? 'in';
 
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -214,16 +210,16 @@ function RsvpButtons({
           "not going" by reading the label alone is too slow for a list. */}
       <FilterChip
         label="Going"
-        selected={answer === 'in'}
+        selected={going === 'in'}
         selectedTone="info"
         onPress={onGoing}
         leading={
-          answer === 'in' ? <Icon name="plus" size={13} color="#0F6B60" strokeWidth={2.6} /> : null
+          going === 'in' ? <Icon name="plus" size={13} color="#0F6B60" strokeWidth={2.6} /> : null
         }
       />
       <FilterChip
         label="Can't make it"
-        selected={answer === 'out'}
+        selected={going === 'out'}
         selectedTone="sub"
         onPress={onAway}
       />
@@ -296,7 +292,7 @@ export default function MatchesScreen() {
       const answers = await fetchSessionAttendance(sessions as string[], user.id).catch(() => ({}));
       setGoing(
         Object.fromEntries(
-          Object.entries(answers).map(([sessionId, row]) => [sessionId, row.mine])
+          Object.entries(answers).map(([sessionId, row]) => [sessionId, row.isRegular ? row.mine ?? 'in' : null])
         )
       );
       setError(null);
@@ -445,7 +441,7 @@ export default function MatchesScreen() {
           sentToCalendar={calendarSent.has(item.id)}
           leaving={leavingMatchId === item.id}
           now={loadedAt}
-          going={item.session_id ? (going[item.session_id] ?? null) : null}
+          going={item.session_id ? going[item.session_id] : undefined}
           onRsvp={(status) => rsvp(item, status)}
           onAddToCalendar={() => sendToCalendar(item)}
           onEdit={() => setEditingMatchId(item.id)}
@@ -469,7 +465,6 @@ export default function MatchesScreen() {
   return (
     <>
       <ScreenScaffold
-        ribbon="compact"
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}>
         <ScreenHeader
           logo={AppMark}

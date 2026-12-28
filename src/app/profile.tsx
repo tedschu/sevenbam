@@ -372,14 +372,14 @@ export default function ProfileScreen() {
 
   if (isLoading) {
     return (
-      <ScreenScaffold ribbon="compact">
+      <ScreenScaffold>
         <ActivityIndicator style={{ marginTop: 40 }} />
       </ScreenScaffold>
     );
   }
 
   return (
-    <ScreenScaffold ribbon="compact">
+    <ScreenScaffold>
       {/* Just the mark, no profile-avatar button — unlike the other tabs, there
           is nowhere useful for it to lead when it already leads here. */}
       <View style={[{ width: 42, height: 42, borderRadius: 12, backgroundColor: colors.white }, shadow.raised]}>
@@ -550,8 +550,8 @@ export default function ProfileScreen() {
         <SectionHeader title="Email alerts" />
         <Card gap={16}>
           <AlertRow
-            label="When a game is on"
-            detail="A game you are in reaches four players."
+            label="Games and substitute updates"
+            detail="Full games, substitute availability, openings and seat confirmations."
             value={alerts.game_is_on}
             onValueChange={setAlert('game_is_on')}
           />
