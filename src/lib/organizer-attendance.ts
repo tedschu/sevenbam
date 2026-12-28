@@ -14,6 +14,7 @@ export function organizerAttendance(
   return {
     ...attendance,
     going: attendance.going + seated.length,
+    confirmed: attendance.confirmed + seated.length,
     not_going: Math.max(0, attendance.not_going - returning),
   };
 }

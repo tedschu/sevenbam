@@ -5,7 +5,7 @@ import {
   Poppins_700Bold,
   useFonts,
 } from '@expo-google-fonts/poppins';
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, Slot, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 import { useState, useEffect } from 'react';
@@ -63,6 +63,12 @@ async function redeemInvite(userId: string) {
 }
 
 export default function TabLayout() {
+  const pathname = usePathname();
+  if (process.env.EXPO_PUBLIC_SHARED_SEAT_PREVIEW === '1' && pathname === '/shared-seat-preview') return <Slot />;
+  return <AuthenticatedLayout />;
+}
+
+function AuthenticatedLayout() {
   const colorScheme = useColorScheme();
   const [session, setSession] = useState<Session | null>(null);
   /**

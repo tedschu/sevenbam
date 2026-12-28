@@ -57,6 +57,11 @@ export function OrganizerDashboard({
                     openings ? 'Check the substitute pool' : 'All seats filled'].filter(Boolean).join(' · ')
                 : going ? 'Open seats are estimated until you draw tables.' : 'A regular player must be going before you can draw tables.'}
           </Text>
+          {attendance && (
+            <Text style={[text.meta, { color: colors.inkMuted }]}>
+              {attendance.confirmed} confirmed · {attendance.no_answer} assumed attending
+            </Text>
+          )}
           {!drawn && !!going ? (
             <GradientButton label="Draw tables" icon="shuffle" busy={busy === next.id} onPress={() => draw(next)} />
           ) : null}
