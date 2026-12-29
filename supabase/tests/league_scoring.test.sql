@@ -64,7 +64,7 @@ begin
     values (v_league, v_profile, 'member');
   end loop;
 
-  insert into public.seasons (league_id, name) values (v_league, 'Season 1')
+  insert into public.seasons (league_id, name, count_substitutes) values (v_league, 'Season 1', true)
   returning id into v_season;
 
   insert into public.league_sessions (season_id, sequence, date_time, location)
@@ -427,8 +427,32 @@ begin
   raise notice '8 PASS  the stamp follows the number, not the save';
 end $$;
 
--- 9. And the standings can say it. Both boards, because the same member reads
---    both and a line that shows on one looks broken on the other.
+-- A completed table still has recipients, even for an organizer at another table.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(8);
+  organizer uuid := pg_temp.organizer_of(meetup);
+  other_table uuid;
+  seated_host uuid;
+begin
+  perform pg_temp.drawn(meetup);
+  select m.id, m.host_id into strict other_table, seated_host from public.matches m
+    where m.session_id=meetup and not exists (
+      select from public.match_players mp where mp.match_id=m.id and mp.player_id=organizer
+    );
+  perform public.enter_session_scores(meetup, pg_temp.card(other_table, 0));
+  set local role authenticated;
+  if (select count(*) from public.match_player_contacts(other_table)) <> 4 then
+    raise exception 'Organizer lost access to completed table recipients';
+  end if;
+  perform pg_temp.act_as(seated_host);
+  if exists(select from public.match_player_contacts(other_table)) then
+    raise exception 'Scorer received organizer email access';
+  end if;
+  reset role;
+end $$;
+
+-- 9. League results and personal stats stay separate.
 do $$
 declare
   v_session uuid := pg_temp.mk_league(8);
@@ -437,6 +461,7 @@ declare
   v_table uuid;
   v_player uuid;
   v_name text;
+  v_pickup uuid;
 begin
   perform pg_temp.drawn(v_session);
   select t into v_table from pg_temp.tables_of(v_session) t limit 1;
@@ -449,21 +474,151 @@ begin
 
   select score_updated_by_name into v_name
   from public.league_standings where league_id = v_league and player_id = v_player;
-  if v_name <> 'Organizer' then
+  if v_name is distinct from 'Organizer' then
     raise exception '9: league standings said % scored it', coalesce(v_name, '<null>');
   end if;
 
-  select score_updated_by_name into v_name
-  from public.leaderboard where player_id = v_player;
-  if v_name <> 'Organizer' then
-    raise exception '9: the all-matches board said % scored it', coalesce(v_name, '<null>');
-  end if;
+  perform pg_temp.act_as(v_player);
+  set local role authenticated;
+  if not exists(select from public.leaderboard where player_id=v_player
+      and games_played=0 and total_points=0 and score_updated_at is null
+      and score_updated_by_name is null) then raise exception 'League score leaked'; end if;
+  reset role;
 
-  if (select score_updated_at from public.leaderboard where player_id = v_player) is null then
-    raise exception '9: no date on the board';
-  end if;
+  insert into public.matches(host_id,date_time,location)
+    values(v_player,now()-interval '3 days','Pickup') returning id into v_pickup;
+  insert into public.match_players(match_id,player_id)
+    select v_pickup,player_id from public.match_players where match_id=v_table
+    and player_id<>v_player;
+  perform public.enter_match_scores(v_pickup,(select jsonb_agg(jsonb_build_object(
+    'player_id',player_id,'score',case when player_id=v_player then 40 else 60 end))
+    from public.match_players where match_id=v_pickup));
 
-  raise notice '9 PASS  both boards say who last touched the number';
+  set local role authenticated;
+  if (select count(*) from public.leaderboard) <> 1
+    or not exists(select from public.leaderboard where player_id=v_player
+      and games_played=1 and total_points=40 and wins=0 and score_updated_at is not null)
+    or not exists(select from public.league_standings where league_id=v_league
+      and player_id=v_player and games_played=1)
+    then raise exception 'Incorrect personal or league results'; end if;
+  reset role;
+
+  -- Tagging the same card must leave both totals unchanged.
+  update public.matches set league_id=v_league where id=v_pickup;
+  set local role authenticated;
+  if not exists(select from public.leaderboard where player_id=v_player
+      and games_played=1 and total_points=40 and wins=0)
+    or not exists(select from public.league_standings where league_id=v_league
+      and player_id=v_player and games_played=1)
+    or (select count(*) from public.season_standings
+        where league_id=v_league and player_id=v_player and games_played=1
+          and (season_id is null or season_id=(select season_id from public.league_sessions where id=v_session))
+          and total_points=(select score from public.match_players where match_id=v_table and player_id=v_player))<>2
+    then raise exception 'Ad hoc tag changed scoring'; end if;
+  reset role;
+end $$;
+
+-- Both entry points enforce start time, including a complete card.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(4);
+  t uuid;
+begin
+  update public.league_sessions set date_time=now()+interval '1 day' where id=meetup;
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  begin
+    perform public.enter_match_scores(t,pg_temp.plain_card(t,0));
+    raise exception 'Early match score accepted';
+  exception when others then
+    if sqlerrm not like 'Scores open%' then raise; end if;
+  end;
+  begin
+    perform public.enter_session_scores(meetup,pg_temp.card(t,0));
+    raise exception 'Early meetup score accepted';
+  exception when others then
+    if sqlerrm not like 'Scores open%' then raise; end if;
+  end;
+  if has_table_privilege('authenticated','public.match_players','UPDATE')
+    or has_column_privilege('authenticated','public.match_players','score','INSERT')
+    then raise exception 'Raw score write still possible'; end if;
+end $$;
+
+-- The same player's regular and substitute cards have independent eligibility.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(3);
+  sub uuid := pg_temp.mk_user('Sub');
+  org uuid := pg_temp.organizer_of(meetup);
+  l uuid; first_season uuid; second_season uuid; later uuid; t uuid;
+begin
+  select league_id,id into l,first_season from public.seasons
+    where id=(select season_id from public.league_sessions where id=meetup);
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  insert into public.league_members(league_id,profile_id,is_regular,is_substitute)
+    values(l,sub,false,true);
+  insert into public.match_players(match_id,player_id) values(t,sub);
+  perform public.enter_match_scores(t,(select jsonb_agg(jsonb_build_object(
+    'player_id',player_id,'score',case when player_id=sub then 80 else 20 end))
+    from public.match_players where match_id=t));
+  update public.league_members set is_regular=true where league_id=l and profile_id=sub;
+  insert into public.seasons(league_id,name,count_substitutes) values(l,'Next',false)
+    returning id into second_season;
+  insert into public.league_sessions(season_id,sequence,date_time,location)
+    values(second_season,1,now(),'Club') returning id into later;
+  perform pg_temp.drawn(later);
+  select * into t from pg_temp.tables_of(later);
+  perform public.enter_session_scores(later,pg_temp.card(t,0));
+  delete from public.league_members where league_id=l and profile_id=sub;
+
+  set local role authenticated;
+  if not exists(select from public.season_standings where season_id=first_season
+    and player_id=sub and total_points=80 and games_played=1 and wins=1)
+    or not exists(select from public.league_standings where league_id=l
+    and player_id=sub and games_played=2) then raise exception 'Departed player lost results'; end if;
+  update public.seasons set count_substitutes=false where id=first_season;
+  if exists(select from public.season_standings where season_id=first_season and player_id=sub)
+    or not exists(select from public.league_standings where league_id=l and player_id=sub and games_played=1)
+    or not exists(select from public.season_standings where season_id=first_season and player_id=org
+      and wins=0 and average_placement=2)
+    or exists(select from public.leaderboard where player_id=sub or games_played <> 0)
+    then raise exception 'Incorrect substitute exclusion or placement'; end if;
+  reset role;
+end $$;
+
+-- Compare the stored insert-time flag with the migration's backfill rule.
+do $$
+declare
+  meetup uuid := pg_temp.mk_league(3);
+  player uuid := pg_temp.mk_user('Late arrival');
+  l uuid;
+  t uuid;
+begin
+  perform pg_temp.drawn(meetup);
+  select * into t from pg_temp.tables_of(meetup);
+  select league_id into l from public.matches where id=t;
+  insert into public.league_members(league_id,profile_id,is_regular,is_substitute)
+    values(l,player,true,false);
+  insert into public.session_attendance(session_id,profile_id,status) values(meetup,player,'out');
+  insert into public.match_players(match_id,player_id) values(t,player);
+  if (select substitute_seat from public.match_players where match_id=t and player_id=player)
+    or sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Regular who arrived after opting out counted as a sub'; end if;
+
+  delete from public.match_players where match_id=t and player_id=player;
+  update public.league_members set is_substitute=true where league_id=l and profile_id=player;
+  insert into public.match_players(match_id,player_id) values(t,player);
+  if not (select substitute_seat from public.match_players where match_id=t and player_id=player)
+    or not sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Dual-role substitute classified incorrectly'; end if;
+
+  delete from public.league_members where league_id=l and profile_id=player;
+  if sevenbam_private.is_sub_seat(t,player,true) or not sevenbam_private.is_sub_seat(t,player,false)
+    then raise exception 'Only historical seats can belong to departed regulars'; end if;
+  insert into sevenbam_private.sub_replies(session_id,profile_id,status) values(meetup,player,'confirmed');
+  if not sevenbam_private.is_sub_seat(t,player,true)
+    then raise exception 'Confirmed historical substitute lost after departure'; end if;
 end $$;
 
 rollback;

@@ -119,37 +119,15 @@ export function pillsFor(match: Match, standing: Standing, now: number | undefin
   return pills;
 }
 
-/**
- * The line under a venue.
- *
- * The date tile beside it already carries the weekday and the day of the month,
- * so a league table only needs its league, its table and the time. A single
- * match has no league to name, so it says so and keeps the date.
- */
-/**
- * Which calendar day a match belongs on, in the match's own time zone rather
- * than the device's — the same rule §4.2 sets for a date tile's weekday. Used
- * to bucket matches under the days of Browse's calendar view.
- *
- * `en-CA` is a locale trick, not a nod to Canada: it is the one built-in
- * locale whose short date format is already `YYYY-MM-DD`, which is exactly
- * the key a calendar grid wants and saves a hand-rolled formatter.
- */
-export function matchDayKey(match: Match) {
-  return new Date(match.date_time).toLocaleDateString('en-CA', {
-    timeZone: match.time_zone ?? undefined,
-  });
-}
-
 export function metaFor(match: Match, distance?: number | null) {
   const at = new Date(match.date_time);
-  const parts = match.league
+  const parts = match.session_id && match.league
     ? [
         match.league.name,
         match.table_number ? `Table ${match.table_number}` : null,
-        formatTimeOfDay(at),
+        formatTimeOfDay(at, match.time_zone),
       ]
-    : ['Single match', formatWhen(match.date_time)];
+    : [match.league?.name, match.league_id ? (match.open_to_guests ? 'Open to everyone' : 'Members only') : 'Single match', formatWhen(match.date_time, match.time_zone)];
 
   if (typeof distance === 'number') parts.push(formatMiles(distance));
 
@@ -168,6 +146,7 @@ export function MatchCard({
   distance,
   now,
   onEdit,
+  isLeagueOrganizer,
   onEditMeetup,
   detailAction,
   calendarSent,
@@ -197,6 +176,7 @@ export function MatchCard({
    * the detail sheet shows the control only to the host.
    */
   onEdit?: () => void;
+  isLeagueOrganizer: boolean;
   onEditMeetup?: () => void;
   /**
    * A control to repeat inside the detail sheet — Browse's Join, so reading a
@@ -245,7 +225,7 @@ export function MatchCard({
       <Pressable
         onPress={() => setShowDetail(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${match.location}, ${formatWhen(match.date_time)}. ${taken} of ${SEATS_PER_MATCH} seats taken. Open match details.`}
+        accessibilityLabel={`${match.location}, ${formatWhen(match.date_time, match.time_zone)}. ${taken} of ${SEATS_PER_MATCH} seats taken. Open match details.`}
         style={({ pressed }) => [{ gap: 3 }, pressed && { opacity: 0.7 }]}>
         <CardHeading
           date={new Date(match.date_time)}
@@ -291,6 +271,7 @@ export function MatchCard({
           visible
           onClose={() => setShowDetail(false)}
           onEdit={onEdit ? requestEdit : undefined}
+          isLeagueOrganizer={isLeagueOrganizer}
           onEditMeetup={onEditMeetup ? requestMeetupEdit : undefined}
           action={detailAction}
           calendarSent={calendarSent}

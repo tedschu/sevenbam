@@ -2,10 +2,11 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
+import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { LeagueDetail } from '@/components/league-detail';
 import { initialsOf } from '@/components/match-card';
 import { LeagueRowCard } from '@/components/kit/cards';
-import { Button, GradientButton, Toggle } from '@/components/kit/controls';
+import { Button, GradientButton, TextLink, Toggle } from '@/components/kit/controls';
 import {
   Card,
   ScreenHeader,
@@ -41,6 +42,7 @@ function NewLeagueForm({
   busy: boolean;
 }) {
   const [name, setName] = useState('');
+  const [customize, setCustomize] = useState(false);
   const [color, setColor] = useState<LeagueColor>('blue');
   // Private by default. Making a group of people discoverable is a choice someone
   // should make on purpose, not one they get by leaving a switch alone.
@@ -73,63 +75,72 @@ function NewLeagueForm({
         />
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Text style={label}>COLOUR</Text>
-        {/* The colour is the league's identity everywhere else — its dot in a meta
-            line, the edge under every one of its date tiles — so it is picked as
-            the colour itself rather than from a list of names. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {LeagueColorNames.map((option) => (
-            <Pressable
-              key={option}
-              onPress={() => setColor(option)}
-              accessibilityRole="button"
-              accessibilityLabel={option}
-              accessibilityState={{ selected: color === option }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-              <View
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 17,
-                  backgroundColor: LeagueColors[option],
-                  borderWidth: color === option ? 3 : 0,
-                  borderColor: colors.ink,
-                }}
-              />
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <Text style={[text.meta, { color: colors.inkMuted }]}>
+        {isPublic ? 'Open to join' : 'Invite-only'} · {color} · Add your first season next
+      </Text>
+      <TextLink icon="sliders" label={customize ? 'Hide options' : 'Change colour or access'}
+        onPress={() => setCustomize(!customize)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
+      {customize ? (
+        <>
+          <View style={{ gap: 8 }}>
+            <Text style={label}>COLOUR</Text>
+            {/* The colour is the league's identity everywhere else — its dot in a meta
+                line, the edge under every one of its date tiles — so it is picked as
+                the colour itself rather than from a list of names. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {LeagueColorNames.map((option) => (
+                <Pressable
+                  key={option}
+                  onPress={() => setColor(option)}
+                  accessibilityRole="button"
+                  accessibilityLabel={option}
+                  accessibilityState={{ selected: color === option }}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+                  <View
+                    style={{
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: LeagueColors[option],
+                      borderWidth: color === option ? 3 : 0,
+                      borderColor: colors.ink,
+                    }}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          </View>
 
-      <Toggle
-        value={isPublic}
-        onValueChange={setIsPublic}
-        label="Open to join"
-        description={
-          isPublic
-            ? 'Anyone signed in can find this league in Browse and join it.'
-            : 'Invite-only. Only people you send the link to can join.'
-        }
-      />
-
-      {/* Only relevant once the league is discoverable — a private league's size
-          is governed by who you send the link to. */}
-      {isPublic ? (
-        <View style={{ gap: 6 }}>
-          <Text style={label}>MEMBER LIMIT</Text>
-          <TextInput
-            value={maxMembers}
-            onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
-            placeholder="No limit"
-            keyboardType="number-pad"
-            placeholderTextColor={colors.placeholder}
-            style={field}
+          <Toggle
+            value={isPublic}
+            onValueChange={setIsPublic}
+            label="Open to join"
+            description={
+              isPublic
+                ? 'Anyone signed in can find this league in Browse and join it.'
+                : 'Invite-only. Only people you send the link to can join.'
+            }
           />
-          <Text style={[text.caption, { color: colors.inkMuted }]}>
-            Browse stops offering the league once it is full. Leave blank for no limit.
-          </Text>
-        </View>
+
+          {/* Only relevant once the league is discoverable — a private league's size
+              is governed by who you send the link to. */}
+          {isPublic ? (
+            <View style={{ gap: 6 }}>
+              <Text style={label}>MEMBER LIMIT</Text>
+              <TextInput
+                value={maxMembers}
+                onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
+                placeholder="No limit"
+                keyboardType="number-pad"
+                placeholderTextColor={colors.placeholder}
+                style={field}
+              />
+              <Text style={[text.caption, { color: colors.inkMuted }]}>
+                Browse stops offering the league once it is full. Leave blank for no limit.
+              </Text>
+            </View>
+          ) : null}
+        </>
       ) : null}
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -184,7 +195,15 @@ function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void 
 
 export default function LeaguesScreen() {
   const globalView = useGlobalView();
-  const { editLeague, editMeetup } = useLocalSearchParams<{ editLeague?: string; editMeetup?: string }>();
+  const { updates, refresh } = usePoolUpdates();
+  const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  const { editLeague, editMeetup, poolSession, joinedLeague } = useLocalSearchParams<{
+    editLeague?: string;
+    editMeetup?: string;
+    poolSession?: string;
+    joinedLeague?: string;
+  }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
@@ -236,15 +255,47 @@ export default function LeaguesScreen() {
     }, [load])
   );
 
+  const openUpdate = useCallback((update: PoolUpdate) => {
+    setPoolTarget(update);
+    setOpenLeagueId(update.league_id);
+    setRequestedMeetup(null);
+    if (!leagues.some(l => l.id === update.league_id)) load();
+  }, [leagues, load]);
+
+  // Email links outlive the badge. Resolve the recipient's latest notice
+  // even after it was acknowledged on another device.
+  useFocusEffect(useCallback(() => {
+    if (!poolSession || isLoading || !userId) return;
+    let active = true;
+    void supabase.rpc('unread_pool_updates', { p_linked_session: poolSession }).then(({ data, error }) => {
+      if (!active) return;
+      if (data?.[0]) openUpdate(data[0]);
+      else setError(error ? 'Could not load this meetup. Please try again.' : 'This meetup is no longer available.');
+      router.setParams({ poolSession: '' });
+    });
+    return () => { active = false; };
+  }, [poolSession, isLoading, userId, openUpdate]));
+
   // Both id parameters identify the exact meetup, even in a different season.
   // Clear the URL request once captured so returning to this tab won't reopen it.
   useFocusEffect(useCallback(() => {
     if (typeof editLeague === 'string' && editLeague && typeof editMeetup === 'string' && editMeetup) {
+      setPoolTarget(null);
       setOpenLeagueId(editLeague);
       setRequestedMeetup(editMeetup);
       router.setParams({ editLeague: '', editMeetup: '' });
     }
   }, [editLeague, editMeetup]));
+
+  useFocusEffect(useCallback(() => {
+    if (!joinedLeague || typeof joinedLeague !== 'string') return;
+    setPoolTarget(null);
+    setRequestedMeetup(null);
+    setIsCreating(false);
+    setOpenLeagueId(joinedLeague);
+    router.setParams({ joinedLeague: '' });
+    void load();
+  }, [joinedLeague, load]));
 
   const handleMeetupRequest = useCallback(() => setRequestedMeetup(null), []);
 
@@ -280,21 +331,32 @@ export default function LeaguesScreen() {
   const archived = leagues.filter((league) => league.archived_at !== null);
 
   if (openLeague && userId) {
+    const back = () => {
+      setPoolTarget(null);
+      setRequestedMeetup(null);
+      setOpenLeagueId(null);
+    };
     return (
-      <LeagueDetail
-        key={openLeague.id}
-        league={openLeague}
-        userId={userId}
-        requestedMeetup={requestedMeetup}
-        onMeetupRequestHandled={handleMeetupRequest}
-        onBack={() => { setRequestedMeetup(null); setOpenLeagueId(null); }}
-        onChanged={load}
-      />
+      <>
+        {updates.some(item => item.notice_id !== poolTarget?.notice_id) && (
+          <Button variant="soft" label="View new substitute updates" onPress={back} />
+        )}
+        <LeagueDetail
+          key={poolTarget?.notice_id ?? openLeague.id}
+          league={openLeague}
+          userId={userId}
+          poolTarget={poolTarget}
+          requestedMeetup={requestedMeetup}
+          onMeetupRequestHandled={handleMeetupRequest}
+          onBack={back}
+          onChanged={load}
+        />
+      </>
     );
   }
 
   return (
-    <ScreenScaffold ribbon="compact">
+    <ScreenScaffold>
       <ScreenHeader
         logo={AppMark}
         initials={initialsOf(me.name)}
@@ -317,15 +379,17 @@ export default function LeaguesScreen() {
 
       {isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
+      <PoolInbox onOpen={openUpdate} />
+
       {live.map((league) => (
-        <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+        <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
       ))}
 
       {archived.length > 0 ? (
         <>
           <SectionHeader title="Archived" />
           {archived.map((league) => (
-            <LeagueRow key={league.id} league={league} onPress={() => { setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+            <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
           ))}
         </>
       ) : null}

@@ -11,7 +11,7 @@ export type LeagueRole = 'organizer' | 'member';
  * What the signed-in account is to a league, including being nothing to it.
  *
  * `viewer` never comes from the database — there is no such role and
- * `setLeagueRole` will not accept one. It is what an admin reading the app in
+ * `updateLeagueMember` will not accept one. It is what an admin reading the app in
  * global view is to a league they do not belong to, and it exists so that every
  * screen drawn from `role` keeps working without learning about admins: a viewer
  * is not an organizer, so no control that asks "may I run this?" appears, and the
@@ -24,7 +24,6 @@ export type League = {
   name: string;
   color: LeagueColor;
   created_by: string;
-  invite_token: string;
   /** Discoverable from Browse. Off unless the organizer turns it on. */
   is_public: boolean;
   /** The organizer's cap, or null for none. */
@@ -79,16 +78,23 @@ export type MyLeague = League & {
 export type LeagueMember = {
   profile_id: string;
   role: LeagueRole;
+  is_regular: boolean;
+  is_substitute: boolean;
   profile: { id: string; name: string | null; avatar_url: string | null } | null;
 };
 
 export type Season = {
+  count_substitutes: boolean;
   id: string;
   name: string;
   status: 'active' | 'complete';
 };
 
+export type TableRule = 'balanced' | 'pack' | 'full';
+
 export type LeagueSession = {
+  table_rule: TableRule;
+  pool?: import('./substitute-pool').PoolBoard | null;
   id: string;
   sequence: number;
   date_time: string;
@@ -104,11 +110,16 @@ export type LeagueSession = {
   unplayed_tables: number;
   /** True once any table has been played, at which point redrawing is refused. */
   played: boolean;
-  /** Tables of this meetup currently offered to people outside the league. */
+  scored_tables: number;
+  /** Recruitment remains on when a published table fills. */
   subs_open: number;
+  subs_available: number;
+  sub_location_preview: string | null;
 };
 
 export type LeagueStanding = {
+  shared_player_ids?: string[] | null;
+  shared_scores?: { label:string; first:number|null; second:number|null; combined:number }[];
   player_id: string;
   name: string | null;
   avatar_url: string | null;
@@ -137,7 +148,7 @@ export async function fetchMyLeagues(userId: string, globalView = false): Promis
   const { data, error } = await supabase
     .from('league_members')
     .select(
-      'role, role_changed_at, role_ack_at, league:leagues (id, name, color, created_by, invite_token, is_public, max_members, archived_at)'
+      'role, role_changed_at, role_ack_at, league:leagues (id, name, color, created_by, is_public, max_members, archived_at)'
     )
     .eq('profile_id', userId)
     .order('joined_at');
@@ -180,7 +191,7 @@ async function fetchEveryLeague(userId: string): Promise<MyLeague[]> {
   const [all, mine] = await Promise.all([
     supabase
       .from('leagues')
-      .select('id, name, color, created_by, invite_token, is_public, max_members, archived_at')
+      .select('id, name, color, created_by, is_public, max_members, archived_at')
       .order('name'),
     fetchMyLeagues(userId),
   ]);
@@ -370,7 +381,7 @@ export async function updateLeague(leagueId: string, changes: { name: string; co
 export async function fetchLeagueMembers(leagueId: string): Promise<LeagueMember[]> {
   const { data, error } = await supabase
     .from('league_members')
-    .select('profile_id, role, profile:profiles (id, name, avatar_url)')
+    .select('profile_id, role, is_regular, is_substitute, profile:profiles (id, name, avatar_url)')
     .eq('league_id', leagueId)
     .order('joined_at');
 
@@ -378,28 +389,32 @@ export async function fetchLeagueMembers(leagueId: string): Promise<LeagueMember
   return (data ?? []) as LeagueMember[];
 }
 
-/**
- * Hands the league to another member, or takes it back.
- *
- * A plain update rather than an RPC: the "Organizers can change roles" policy
- * already says who may do this, so a function would only restate it somewhere
- * else. The one rule RLS cannot express — that the last organizer may not step
- * down — is a trigger on the table, so the error surfaces here as an ordinary
- * failed write with a message worth showing. See 20260826180000.
- *
- * Organizer is the whole of running a league, not a lesser deputy role: whoever
- * holds it can move meetups, draw tables, archive, delete, and promote further
- * organizers. There is deliberately no rank among them and none of it keys off
- * `created_by`, so handing it over is a real handover rather than a loan.
- */
-export async function setLeagueRole(leagueId: string, profileId: string, role: LeagueRole) {
+// Patch just the selected role. Organizer-only RLS and the role constraints
+// apply even when two organizers edit the same membership concurrently.
+export type MembershipChange = Partial<Pick<LeagueMember, 'role' | 'is_regular' | 'is_substitute'>>;
+
+export async function updateLeagueMember(
+  leagueId: string,
+  profileId: string,
+  changes: MembershipChange
+) {
   const { error } = await supabase
     .from('league_members')
-    .update({ role })
+    .update(changes)
     .eq('league_id', leagueId)
-    .eq('profile_id', profileId);
+    .eq('profile_id', profileId)
+    .select('profile_id')
+    .single();
 
   if (error) throw error;
+}
+
+export async function removeLeagueMember(leagueId: string, profileId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('remove_league_member', {
+    p_league_id: leagueId, p_profile_id: profileId,
+  });
+  if (error) throw new Error(error.message);
+  return data ?? 0;
 }
 
 export async function leaveLeague(leagueId: string, userId: string) {
@@ -415,7 +430,7 @@ export async function leaveLeague(leagueId: string, userId: string) {
 export async function fetchSeasons(leagueId: string): Promise<Season[]> {
   const { data, error } = await supabase
     .from('seasons')
-    .select('id, name, status')
+    .select('id, name, status, count_substitutes')
     .eq('league_id', leagueId)
     .order('created_at', { ascending: false });
 
@@ -423,10 +438,10 @@ export async function fetchSeasons(leagueId: string): Promise<Season[]> {
   return (data ?? []) as Season[];
 }
 
-export async function createSeason(leagueId: string, name: string): Promise<string> {
+export async function createSeason(leagueId: string, name: string, countSubstitutes: boolean): Promise<string> {
   const { data, error } = await supabase
     .from('seasons')
-    .insert({ league_id: leagueId, name: name.trim() })
+    .insert({ league_id: leagueId, name: name.trim(), count_substitutes: countSubstitutes })
     .select('id')
     .single();
 
@@ -434,10 +449,10 @@ export async function createSeason(leagueId: string, name: string): Promise<stri
   return data.id;
 }
 
-export async function renameSeason(seasonId: string, name: string) {
+export async function updateSeason(seasonId: string, name: string, countSubstitutes: boolean) {
   const { error } = await supabase
     .from('seasons')
-    .update({ name: name.trim() })
+    .update({ name: name.trim(), count_substitutes: countSubstitutes })
     .eq('id', seasonId);
 
   if (error) throw error;
@@ -451,7 +466,7 @@ export async function renameSeason(seasonId: string, name: string) {
 export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> {
   const { data, error } = await supabase
     .from('league_sessions')
-    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, matches (id, status, needs_sub)')
+    .select('id, sequence, date_time, location, location_detail, latitude, longitude, time_zone, canceled_at, table_rule, sub_location_preview, matches (id, status, needs_sub)')
     .eq('season_id', seasonId)
     .order('sequence');
 
@@ -463,6 +478,7 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       status: string | null;
       needs_sub: boolean | null;
     }[];
+    const scored = matches.filter((match) => match.status === 'completed').length;
     return {
       id: row.id,
       sequence: row.sequence,
@@ -473,9 +489,13 @@ export async function fetchSessions(seasonId: string): Promise<LeagueSession[]> 
       longitude: row.longitude,
       time_zone: row.time_zone,
       canceled_at: row.canceled_at,
+      table_rule: row.table_rule,
+      sub_location_preview: row.sub_location_preview,
+      subs_available: matches.filter((match) => match.needs_sub && match.status === 'open').length,
       tables: matches.length,
       unplayed_tables: matches.filter((match) => match.status === 'open' || match.status === 'full').length,
-      played: matches.some((match) => match.status === 'completed'),
+      played: scored > 0,
+      scored_tables: scored,
       subs_open: matches.filter((match) => match.needs_sub && (match.status === 'open' || match.status === 'full')).length,
     };
   });
@@ -640,14 +660,18 @@ export async function fetchSessionTables(sessionId: string): Promise<SessionTabl
  */
 export async function setSessionSeating(
   sessionId: string,
+  before: SessionTable[],
   tables: string[][]
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('set_session_seating', {
+  const { data, error } = await supabase.rpc('save_table_moves', {
+    p_before: Object.fromEntries(before.map(t => [t.id, {
+      host: t.host_id, public: t.needs_sub, players: t.seats.map(s => s.player_id).sort(),
+    }])),
     p_session_id: sessionId,
     p_tables: tables,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
 }
 
@@ -675,13 +699,25 @@ export async function deleteSession(sessionId: string) {
  * database because seating other people is something no client is permitted to
  * do. Returns the number of tables.
  */
-export async function drawSession(sessionId: string): Promise<number> {
-  const { data, error } = await supabase.rpc('draw_league_session', {
-    p_session_id: sessionId,
+export async function drawSession(sessionId: string, rule: TableRule): Promise<number> {
+  const { data, error } = await supabase.rpc('draw_session_with_rule', {
+    p_session_id: sessionId, p_rule: rule,
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data as number) ?? 0;
+}
+
+export async function previewLeagueInvite(token: string) {
+  const { data, error } = await supabase.rpc('preview_league_invite', { p_token: token.trim() });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== 'object' || Array.isArray(data) || typeof data.name !== 'string') {
+    throw new Error('That invite link is not valid. Ask your organizer for a new link.');
+  }
+  return {
+    name: data.name,
+    leagueId: typeof data.memberLeagueId === 'string' ? data.memberLeagueId : undefined,
+  };
 }
 
 export async function joinLeagueWithToken(token: string): Promise<string> {
@@ -689,23 +725,26 @@ export async function joinLeagueWithToken(token: string): Promise<string> {
     p_token: token.trim(),
   });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return data as string;
 }
 
-export async function fetchLeagueStandings(leagueId: string): Promise<LeagueStanding[]> {
-  const { data, error } = await supabase
-    .from('league_standings')
-    .select('*')
-    .eq('league_id', leagueId)
+export async function fetchLeagueStandings(leagueId: string, seasonId: string | null): Promise<LeagueStanding[]> {
+  const query = supabase.from('season_competition_standings').select('*').eq('league_id', leagueId);
+  const { data, error } = await (seasonId ? query.eq('season_id', seasonId) : query.is('season_id', null))
     .order('total_points', { ascending: false })
     .order('wins', { ascending: false })
     .order('name');
 
   if (error) throw error;
 
+  const sharedIds = (data ?? []).filter(row=>row.shared_player_ids?.length).map(row=>row.player_id).filter((id):id is string=>!!id);
+  const history = sharedIds.length ? await supabase.from('shared_registration_score_history').select('*').in('registration_id',sharedIds).order('sequence') : null;
+  if (history?.error) throw new Error(history.error.message);
   return (data ?? []).map((row) => ({
     player_id: row.player_id ?? '',
+    shared_player_ids: row.shared_player_ids,
+    shared_scores: history?.data?.filter(score=>score.registration_id===row.player_id).map(score=>({label:`Meetup ${score.sequence}`,first:score.first_score,second:score.second_score,combined:score.combined_score})),
     name: row.name,
     avatar_url: row.avatar_url,
     games_played: row.games_played ?? 0,
@@ -732,11 +771,24 @@ export async function fetchLeagueStandings(leagueId: string): Promise<LeagueStan
  * origin to read and falls back to the production host, because a link shared
  * from a phone has to work for whoever receives it.
  */
-export function inviteUrlFor(league: League) {
+export function inviteUrlFor(token: string) {
   const origin =
     Platform.OS === 'web' ? window.location.origin : 'https://tschusters-team-mahjong.expo.app';
 
-  return `${origin}/leagues?invite=${league.invite_token}`;
+  return `${origin}/leagues?invite=${encodeURIComponent(token)}`;
+}
+
+/** Scope the credential to organizers even if a member calls the API directly. */
+export async function fetchLeagueInviteToken(leagueId: string): Promise<string> {
+  const { data, error } = await supabase.rpc('league_invite_token', { p_league_id: leagueId });
+  if (error) throw error;
+  if (!data) throw new Error('Only organizers can share an active league invite.');
+  return data;
+}
+
+export async function resetLeagueInvite(leagueId: string): Promise<void> {
+  const { error } = await supabase.rpc('reset_league_invite', { p_league_id: leagueId });
+  if (error) throw error;
 }
 
 /**
@@ -763,8 +815,9 @@ export function inviteTokenFromUrl(): string | null {
 export async function rememberPendingInvite(token: string) {
   try {
     await AsyncStorage.setItem(PendingInviteKey, token);
+    return true;
   } catch {
-    // Worst case the member opens the link again once signed in.
+    return false;
   }
 }
 

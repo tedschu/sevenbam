@@ -71,8 +71,16 @@ export type Database = {
           },
         ]
       }
+      shared_registrations: {
+        Row: { id: string; season_id: string; first_player: string; second_player: string; ended_at: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       league_members: {
         Row: {
+          is_regular: boolean
+          is_substitute: boolean
           joined_at: string
           league_id: string
           profile_id: string
@@ -81,6 +89,8 @@ export type Database = {
           role_changed_at: string | null
         }
         Insert: {
+          is_regular?: boolean
+          is_substitute?: boolean
           joined_at?: string
           league_id: string
           profile_id: string
@@ -89,6 +99,8 @@ export type Database = {
           role_changed_at?: string | null
         }
         Update: {
+          is_regular?: boolean
+          is_substitute?: boolean
           joined_at?: string
           league_id?: string
           profile_id?: string
@@ -139,6 +151,8 @@ export type Database = {
           longitude: number | null
           season_id: string
           sequence: number
+          table_rule: 'balanced' | 'pack' | 'full'
+          sub_location_preview: string | null
           time_zone: string | null
         }
         Insert: {
@@ -152,6 +166,8 @@ export type Database = {
           longitude?: number | null
           season_id: string
           sequence: number
+          table_rule?: 'balanced' | 'pack' | 'full'
+          sub_location_preview?: string | null
           time_zone?: string | null
         }
         Update: {
@@ -165,6 +181,8 @@ export type Database = {
           longitude?: number | null
           season_id?: string
           sequence?: number
+          table_rule?: 'balanced' | 'pack' | 'full'
+          sub_location_preview?: string | null
           time_zone?: string | null
         }
         Relationships: [
@@ -237,6 +255,7 @@ export type Database = {
       }
       match_players: {
         Row: {
+          substitute_seat: boolean
           joined_at: string
           match_id: string
           player_id: string
@@ -245,6 +264,7 @@ export type Database = {
           score_updated_by: string | null
         }
         Insert: {
+          substitute_seat?: boolean
           joined_at?: string
           match_id: string
           player_id: string
@@ -253,6 +273,7 @@ export type Database = {
           score_updated_by?: string | null
         }
         Update: {
+          substitute_seat?: boolean
           joined_at?: string
           match_id?: string
           player_id?: string
@@ -323,7 +344,9 @@ export type Database = {
           location: string
           location_detail: string | null
           longitude: number | null
+          pool_slots: number
           needs_sub: boolean
+          open_to_guests: boolean
           notes: string | null
           session_id: string | null
           status: string | null
@@ -341,7 +364,9 @@ export type Database = {
           location: string
           location_detail?: string | null
           longitude?: number | null
+          pool_slots?: number
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null
@@ -359,7 +384,9 @@ export type Database = {
           location?: string
           location_detail?: string | null
           longitude?: number | null
+          pool_slots?: number
           needs_sub?: boolean
+          open_to_guests?: boolean
           notes?: string | null
           session_id?: string | null
           status?: string | null
@@ -418,6 +445,13 @@ export type Database = {
           created_at: string
           id: string
           kind: string
+          pool_available: boolean
+          pool_organizer_only: boolean
+          pool_receipt: boolean
+          pool_claimants: string[] | null
+          pool_releases: Json | null
+          pool_event: string | null
+          pool_message: string | null
           last_error: string | null
           match_id: string | null
           recipient_id: string
@@ -430,6 +464,13 @@ export type Database = {
           created_at?: string
           id?: string
           kind: string
+          pool_available?: boolean
+          pool_organizer_only?: boolean
+          pool_receipt?: boolean
+          pool_claimants?: string[] | null
+          pool_releases?: Json | null
+          pool_event?: string | null
+          pool_message?: string | null
           last_error?: string | null
           match_id?: string | null
           recipient_id: string
@@ -442,6 +483,13 @@ export type Database = {
           created_at?: string
           id?: string
           kind?: string
+          pool_available?: boolean
+          pool_organizer_only?: boolean
+          pool_receipt?: boolean
+          pool_claimants?: string[] | null
+          pool_releases?: Json | null
+          pool_event?: string | null
+          pool_message?: string | null
           last_error?: string | null
           match_id?: string | null
           recipient_id?: string
@@ -636,6 +684,7 @@ export type Database = {
       }
       seasons: {
         Row: {
+          count_substitutes: boolean
           created_at: string
           id: string
           league_id: string
@@ -643,6 +692,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          count_substitutes?: boolean
           created_at?: string
           id?: string
           league_id: string
@@ -650,6 +700,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          count_substitutes?: boolean
           created_at?: string
           id?: string
           league_id?: string
@@ -741,6 +792,24 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_registration_schedule: {
+        Row: { registration_id: string; season_id: string; session_id: string; first_player: string; second_player: string; primary_player: string | null; extra: string; answered: boolean }
+        Relationships: []
+      }
+      shared_registration_score_history: {
+        Row: {registration_id:string; season_id:string; session_id:string; sequence:number; date_time:string; first_score:number|null; second_score:number|null; combined_score:number}
+        Relationships: []
+      }
+      season_competition_standings: {
+        Row: Database["public"]["Views"]["season_standings"]["Row"] & { shared_player_ids: string[] | null }
+        Relationships: []
+      }
+      season_standings: {
+        Row: Database["public"]["Views"]["league_standings"]["Row"] & {
+          season_id: string | null
+        }
+        Relationships: []
+      }
       league_standings: {
         Row: {
           avatar_url: string | null
@@ -776,6 +845,14 @@ export type Database = {
           host_name: string | null
           id: string | null
           kind: string | null
+          deliverable: boolean | null
+          organizer_claims: Json | null
+          organizer_releases: Json | null
+          remaining_posts: number | null
+          pool_can_claim: boolean | null
+          pool_seats: number | null
+          pool_event: string | null
+          pool_message: string | null
           league_name: string | null
           location: string | null
           location_detail: string | null
@@ -808,6 +885,7 @@ export type Database = {
           confirmed: number | null
           expected_tables: number | null
           going: number | null
+          is_regular: boolean | null
           no_answer: number | null
           not_going: number | null
           roster: number | null
@@ -817,6 +895,14 @@ export type Database = {
       }
     }
     Functions: {
+      preview_league_invite: { Args: { p_token: string }; Returns: Json }
+      remove_league_member: {
+        Args: { p_league_id: string; p_profile_id: string }
+        Returns: number
+      }
+      create_shared_registration: { Args: { p_season_id: string; p_first_player: string; p_second_player: string }; Returns: string }
+      remove_shared_registration: { Args: { p_registration_id: string }; Returns: undefined }
+      set_shared_registration_attendance: { Args: { p_registration_id: string; p_session_id: string; p_choice: string }; Returns: undefined }
       acknowledge_league_role_change: {
         Args: { p_league: string }
         Returns: undefined
@@ -827,10 +913,35 @@ export type Database = {
         Returns: undefined
       }
       assert_leagues_have_a_successor: { Args: never; Returns: undefined }
+      can_read_match: { Args: { p_match_id: string }; Returns: boolean }
+      can_read_match_fields: { Args: { p_match_id: string; p_host_id: string; p_league_id: string | null }; Returns: boolean }
+      unread_pool_updates: {
+        Args: { p_linked_session?: string }
+        Returns: {
+          notice_id: string
+          session_id: string
+          season_id: string
+          league_id: string
+          league_name: string
+          date_time: string
+          message: string
+        }[]
+      }
+      read_pool_updates: {
+        Args: { p_session_id: string; p_notice_id: string }
+        Returns: undefined
+      }
+      change_sub_pool: {
+        Args: { p_session_id: string; p_action: string; p_match_id?: string; p_player_id?: string }
+        Returns: undefined
+      }
+      season_sub_pool: { Args: { p_season_id: string }; Returns: Json }
       cancel_league_session: { Args: { p_session_id: string }; Returns: number }
       delete_league: { Args: { p_league_id: string }; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       drain_notification_outbox: { Args: never; Returns: undefined }
+      draw_session_with_rule: { Args: { p_session_id: string; p_rule: string }; Returns: number }
+      save_table_moves: { Args: { p_session_id: string; p_before: Json; p_tables: Json }; Returns: number }
       draw_league_session: { Args: { p_session_id: string }; Returns: number }
       enqueue_dropout: {
         Args: { p_match: string; p_session: string; p_subject: string }
@@ -852,7 +963,9 @@ export type Database = {
       is_league_member: { Args: { p_league: string }; Returns: boolean }
       is_league_organizer: { Args: { p_league: string }; Returns: boolean }
       join_league_with_token: { Args: { p_token: string }; Returns: string }
+      join_substitute_match: { Args: { p_match_id: string }; Returns: undefined }
       join_public_league: { Args: { p_league_id: string }; Returns: string }
+      league_invite_token: { Args: { p_league_id: string }; Returns: string | null }
       league_member_contacts: {
         Args: { p_league_id: string }
         Returns: {
@@ -891,6 +1004,19 @@ export type Database = {
         Args: { p_open: boolean; p_session_id: string }
         Returns: number
       }
+      public_substitute_openings: {
+        Args: never
+        Returns: {
+          match_id: string
+          date_time: string
+          time_zone: string | null
+          location_preview: string | null
+          seats_left: number
+          supplies_provided: boolean | null
+        }[]
+      }
+      publish_session_subs: { Args: { p_session_id: string; p_location_preview: string }; Returns: number }
+      reset_league_invite: { Args: { p_league_id: string }; Returns: string }
       public_leagues: {
         Args: never
         Returns: {

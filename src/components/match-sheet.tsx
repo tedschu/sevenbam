@@ -117,6 +117,7 @@ export function MatchSheet({
   const [timeZone, setTimeZone] = useState<string | null>(match?.time_zone ?? null);
   const [notes, setNotes] = useState(match?.notes ?? '');
   const [supplies, setSupplies] = useState(match?.supplies_provided ?? false);
+  const [openToGuests, setOpenToGuests] = useState(match?.open_to_guests ?? false);
   const [leagueId, setLeagueId] = useState<string | null>(match?.league_id ?? null);
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -181,6 +182,7 @@ export function MatchSheet({
       notes: notes.trim() || null,
       supplies_provided: supplies,
       league_id: leagueId,
+      open_to_guests: !!leagueId && openToGuests,
     };
 
     setIsSaving(true);
@@ -388,17 +390,14 @@ export function MatchSheet({
             label="I am providing tiles and racks"
           />
 
-          {/* A picker rather than a toggle: "counts toward the league" was never
-              able to say which one. Hidden entirely when you are in no leagues,
-              where the question is meaningless. */}
           {leagues.length > 0 ? (
             <View style={{ gap: 8 }}>
-              <Text style={fieldLabel}>POINTS COUNT TOWARD</Text>
+              <Text style={fieldLabel}>LEAGUE TAG</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <FilterChip
-                  label="Nothing"
+                  label="No league"
                   selected={leagueId === null}
-                  onPress={() => setLeagueId(null)}
+                  onPress={() => { if (leagueId !== null) setOpenToGuests(false); setLeagueId(null); }}
                 />
                 {leagues.map((league) => (
                   <FilterChip
@@ -406,10 +405,17 @@ export function MatchSheet({
                     label={league.name}
                     dotColor={leagueEdge(league.color)}
                     selected={league.id === leagueId}
-                    onPress={() => setLeagueId(league.id)}
+                    onPress={() => { if (leagueId !== league.id) setOpenToGuests(false); setLeagueId(league.id); }}
                   />
                 ))}
               </View>
+              {leagueId ? (
+                <Toggle label="Open to everyone" value={openToGuests} onValueChange={setOpenToGuests} />
+              ) : null}
+              <Text style={[text.meta, { color: colors.inkMuted }]}>
+                {leagueId && !openToGuests ? 'Only league members can join.' : 'Anyone can join.'}
+                {' '}This game counts only toward personal stats.
+              </Text>
             </View>
           ) : null}
 
