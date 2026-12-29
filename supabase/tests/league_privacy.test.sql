@@ -110,10 +110,8 @@ begin
      or exists (select 1 from public.league_member_contacts(f.league_id)) then
     raise exception 'Member gained organizer credentials or contact list';
   end if;
-  begin perform invite_token from public.leagues where id = f.league_id;
-  exception when insufficient_privilege then denied := true; end;
-  if not denied then raise exception 'Invite token remains directly readable'; end if;
-  denied := false;
+  -- The column itself stays readable to members until 1.0.2 is retired. See
+  -- installed_app_compatibility.test.sql.
   begin perform public.publish_session_subs(f.session_id, 'Geneva, IL');
   exception when others then denied := true; end;
   if not denied then raise exception 'Member published substitute openings'; end if;
