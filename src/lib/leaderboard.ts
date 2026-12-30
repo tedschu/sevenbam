@@ -1,5 +1,3 @@
-import { supabase } from './supabase';
-
 /**
  * A row of the standings. Mirrors the public.leaderboard view, which is where
  * the ranking formula lives — change it there, not here.
@@ -40,26 +38,3 @@ export type LeaderboardRow = {
   score_updated_at: string | null;
   score_updated_by_name: string | null;
 };
-
-// The view returns only the signed-in player's non-league record.
-export async function fetchLeaderboard(): Promise<LeaderboardRow[]> {
-  const { data, error } = await supabase
-    .from('leaderboard')
-    .select('*');
-
-  if (error) throw error;
-
-  return (data ?? []).map((row) => ({
-    player_id: row.player_id ?? '',
-    name: row.name,
-    avatar_url: row.avatar_url,
-    games_played: row.games_played ?? 0,
-    total_points: row.total_points ?? 0,
-    average_points: row.average_points,
-    wins: row.wins ?? 0,
-    average_placement: row.average_placement,
-    deleted: row.deleted ?? false,
-    score_updated_at: row.score_updated_at,
-    score_updated_by_name: row.score_updated_by_name,
-  }));
-}

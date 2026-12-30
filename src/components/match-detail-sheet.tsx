@@ -89,7 +89,6 @@ export function MatchDetailSheet({
   distance,
   visible,
   onClose,
-  onEdit,
   isLeagueOrganizer,
   onEditMeetup,
   action,
@@ -110,20 +109,12 @@ export function MatchDetailSheet({
    * not joined — so its absence is what hides the control.
    */
   onAddToCalendar?: () => void;
-  /**
-   * Hands off to the edit sheet. Given only by screens that own one, and only
-   * shown to the host — so a member reading a match they joined sees no control
-   * they are not allowed to use.
-   */
-  onEdit?: () => void;
   isLeagueOrganizer: boolean;
   onEditMeetup?: () => void;
   /** The screen's seat control, so joining does not mean closing this first. */
   action?: ReactNode;
 }) {
-  const isHost = match.host_id === userId;
   const isOver = match.status === 'canceled' || match.status === 'completed';
-  const canEdit = !match.session_id && isHost && !isOver && Boolean(onEdit);
   const canEditMeetup = Boolean(match.session_id && !isOver && onEditMeetup);
   const taken = match.players.length;
 
@@ -137,10 +128,8 @@ export function MatchDetailSheet({
    * would come back empty.
    */
   const [contact, setContact] = useState<Contact | null>(null);
-  const canEmail = match.session_id ? isLeagueOrganizer : isHost;
-  const entitled = match.session_id
-    ? !isLeagueOrganizer && isSeated(match, userId)
-    : isHost || isSeated(match, userId);
+  const canEmail = isLeagueOrganizer;
+  const entitled = !isLeagueOrganizer && isSeated(match, userId);
 
   useEffect(() => {
     if (!visible || !entitled) return;
@@ -170,7 +159,7 @@ export function MatchDetailSheet({
               </Text>
             </View>
           ) : (
-            <Text style={[text.meta, { color: colors.inkMuted }]}>Pick-up match</Text>
+            <Text style={[text.meta, { color: colors.inkMuted }]}>League table</Text>
           )
         }
       />
@@ -179,12 +168,12 @@ export function MatchDetailSheet({
           in view from inside the sheet. */}
       {match.status === 'canceled' ? (
         <Text style={[text.bodyStrong, { color: colors.danger }]}>
-          {match.session_id ? 'This league table was canceled.' : 'This match was called off by the host.'}
+          This league table was canceled.
         </Text>
       ) : null}
       {match.status === 'completed' ? (
         <Text style={[text.bodyStrong, { color: colors.inkMuted }]}>
-          Played. Scores are on the Leaderboard.
+          Played. See Standings for season results.
         </Text>
       ) : null}
 
@@ -200,7 +189,7 @@ export function MatchDetailSheet({
           <Text style={[text.meta, { color: colors.inkMuted }]}>{match.location_detail}</Text>
         ) : (
           <Text style={[text.meta, { color: colors.inkMuted }]}>
-            No street address given — ask the host if you need one.
+            No street address given — ask the organizer if you need one.
           </Text>
         )}
         {typeof distance === 'number' ? (
@@ -256,13 +245,9 @@ export function MatchDetailSheet({
           fetched copy is still in hand. Clearing in the effect body would be a
           synchronous setState, which cascades a render. */}
       {entitled && contact && (contact.email || contact.phone) ? (
-        <SheetSection title={match.session_id ? 'Reach the organizer' : isHost ? 'What players see' : 'Reach the host'}>
+        <SheetSection title="Reach the organizer">
           <Text style={[text.meta, { color: colors.inkMuted }]}>
-            {match.session_id
-              ? `${contact.name ?? 'The organizer'} is your contact for this meetup.`
-              : isHost
-              ? 'Everyone seated at this match can see these, so they can reach you.'
-              : `${contact.name ?? 'The host'} is running this match.`}
+            {contact.name ?? 'The organizer'} is your contact for this meetup.
           </Text>
           <ContactRows contact={contact} />
         </SheetSection>
@@ -271,25 +256,21 @@ export function MatchDetailSheet({
       <SheetSection title="Tiles">
         <Text style={[text.meta, { color: colors.inkMuted }]}>
           {match.supplies_provided
-            ? 'The host is providing tiles and racks.'
-            : 'Nobody has said they are bringing tiles — check with the host.'}
+            ? 'The organizer is providing tiles and racks.'
+            : 'Nobody has said they are bringing tiles — check with the organizer.'}
         </Text>
       </SheetSection>
 
       {match.notes ? (
-        <SheetSection title="From the host">
+        <SheetSection title="From the organizer">
           <Text style={[text.meta, { color: colors.inkMuted }]}>{match.notes}</Text>
         </SheetSection>
       ) : null}
 
-      {/* Only what this member can actually do. The host gets Edit, which is where
-          cancelling and deleting live; everyone else gets whichever seat control the
-          screen passed in, or nothing — and with nothing, no footer rule either. */}
-      {action || canEdit || canEditMeetup ? (
+      {action || canEditMeetup ? (
         <SheetFooter>
           {action}
           {canEditMeetup ? <Button variant="dark" icon="pencil" label="Edit meetup" onPress={onEditMeetup!} /> : null}
-          {canEdit ? <Button variant="dark" icon="pencil" label="Edit match" onPress={onEdit!} /> : null}
         </SheetFooter>
       ) : null}
     </Sheet>

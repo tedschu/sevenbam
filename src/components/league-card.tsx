@@ -8,7 +8,7 @@ import type { PublicLeague } from '@/lib/leagues';
 import { formatWhen, timingNote } from '@/lib/matches';
 
 /**
- * A public league offered in Browse.
+ * A public league offered in Find a League.
  *
  * Sits in the same list as the tables and reads as another thing you can join,
  * which the redesign says with a violet trophy chip and a LEAGUE label rather

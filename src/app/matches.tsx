@@ -3,11 +3,9 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, Text, View } from 'react-native';
 
 import { AttendanceRetry } from '@/components/attendance-retry';
-import { AllKinds, keepKind, type MatchKinds } from '@/components/browse-filters';
 import { initialsOf, MatchCard } from '@/components/match-card';
-import { MatchSheet } from '@/components/match-sheet';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
-import { Button, GradientButton, IconButton, SegmentedControl } from '@/components/kit/controls';
+import { Button, GradientButton, IconButton } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon } from '@/components/kit/icons';
 import {
@@ -37,46 +35,12 @@ import {
   leaveMatch,
   type Match,
 } from '@/lib/matches';
+import { seatExit } from '@/lib/seat-exit';
 import { supabase } from '@/lib/supabase';
 import { fetchMyLeagues, type MyLeague } from '@/lib/leagues';
 
 const AppMark = require('@/assets/images/app-mark.png');
 
-/**
- * Whether giving up a seat is something this member can do on this match.
- *
- * The host is excluded, and not as an oversight: they hold a seat for the life of
- * the match, so leaving would orphan the table. Their equivalent is calling the
- * match off, which lives in the edit sheet where there is room to say what happens
- * to everyone else. Past matches are excluded too — a seat at a game that has
- * already been played is a record, not a commitment.
- *
- * Same predicate as Browse's, deliberately: the two screens offer the same action
- * on the same rows.
- */
-function canLeave(match: Match, userId: string, now: number) {
-  if (match.host_id === userId) return false;
-  // Once the game has been and gone, a seat is a record of who was there rather
-  // than a commitment somebody can withdraw. "I cannot make it" has stopped being
-  // a thing you can say about last Tuesday.
-  if (hasFinished(match, now)) return false;
-  return isSeated(match, userId);
-}
-
-/**
- * Give up a seat. A labelled button rather than one of the icon buttons beside
- * it, which is how Browse already draws this — leaving is not a thing to offer
- * behind a glyph somebody has to guess at.
- */
-function LeaveButton({ busy, onPress }: { busy: boolean; onPress: () => void }) {
-  return <Button variant="plain" label="Leave" busy={busy} onPress={onPress} />;
-}
-
-/**
- * What a member can do with a match they are part of. Calling a match off lives
- * inside the edit sheet rather than here, where there is room to say what
- * happens to everyone else who joined.
- */
 function MatchActions({
   match,
   userId,
@@ -85,11 +49,10 @@ function MatchActions({
   now,
   attendance,
   onRsvp,
+  onLeave,
   onAddToCalendar,
-  onEdit,
   onEditMeetup,
   onEnterScores,
-  onLeave,
 }: {
   match: Match;
   userId: string;
@@ -99,11 +62,10 @@ function MatchActions({
   now: number;
   attendance: SessionAttendance | null | undefined;
   onRsvp: (status: Availability) => void;
+  onLeave: () => void;
   onAddToCalendar: () => void;
-  onEdit: () => void;
   onEditMeetup?: () => void;
   onEnterScores: () => void;
-  onLeave: () => void;
 }) {
   const isHost = match.host_id === userId;
   // A regular can opt out and later claim a substitute seat.
@@ -141,15 +103,6 @@ function MatchActions({
         />
       )}
 
-      {/* Deliberately `isClosed` rather than `isPast`. A match that quietly went by
-          without being scored is exactly the one a host may need to edit — to move
-          it to a date that has not happened yet. Hiding this once the clock passed
-          would leave rescheduling impossible and cancel-and-recreate the only way
-          out. */}
-      {isHost && !isClosed && !match.session_id ? (
-        <IconButton icon="pencil" accessibilityLabel="Edit match" onPress={onEdit} />
-      ) : null}
-
       {!isClosed && onEditMeetup ? (
         <Button variant="dark" icon="pencil" label="Edit meetup" onPress={onEditMeetup} />
       ) : null}
@@ -177,8 +130,8 @@ function MatchActions({
           onGoing={() => onRsvp('in')}
           onAway={() => onRsvp('out')}
         />
-      ) : !(match.session_id && attendance === null) && canLeave(match, userId, now) ? (
-        <LeaveButton busy={leaving} onPress={onLeave} />
+      ) : seatExit(attendance, { seated: isSeated(match, userId), isHost, finished: isPast }) === 'leave' ? (
+        <Button variant="plain" label="Release my seat" busy={leaving} onPress={onLeave} />
       ) : null}
     </View>
   );
@@ -247,14 +200,12 @@ export default function MatchesScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [scoringMatchId, setScoringMatchId] = useState<string | null>(null);
-  const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
   /**
    * What this member has said about each league meetup behind their tables, keyed
-   * by meetup. A pick-up match has none and needs none.
+   * by meetup.
    */
   const [attendance, setAttendanceById] = useState<Record<string, SessionAttendance> | null>({});
   const [calendarSent, setCalendarSent] = useState<Set<string>>(new Set());
-  const [kinds, setKinds] = useState<MatchKinds>(AllKinds);
   /** Which match is mid-leave, so only that row shows a spinner. */
   const [leavingMatchId, setLeavingMatchId] = useState<string | null>(null);
   /**
@@ -296,7 +247,7 @@ export default function MatchesScreen() {
       setLoadedAt(Date.now());
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load your matches.');
+      setError(cause instanceof Error ? cause.message : 'Could not load your schedule.');
     }
   }, [globalView]);
 
@@ -331,28 +282,6 @@ export default function MatchesScreen() {
     setIsRefreshing(false);
   }, [load]);
 
-  /**
-   * Give up a seat, then reload — the match drops off this screen entirely, since
-   * the list is "matches I am part of". Reloading rather than filtering locally
-   * keeps the seat counts on every other row honest too.
-   */
-  const giveUpSeat = useCallback(
-    async (match: Match) => {
-      if (!userId) return;
-
-      setLeavingMatchId(match.id);
-      try {
-        await leaveMatch(match.id, userId);
-        await load();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not leave this match.');
-      } finally {
-        setLeavingMatchId(null);
-      }
-    },
-    [load, userId]
-  );
-
   // Soonest first for upcoming; most recent first for past.
   //
   // Split on one predicate and its negation rather than on two lists of statuses.
@@ -363,25 +292,8 @@ export default function MatchesScreen() {
   //
   // One `now` for the whole pass, so a row cannot land in both sections or neither
   // because the clock moved between two filters.
-  /**
-   * All · Single · League, in place of the two independent chips. The same
-   * `MatchKinds` shape underneath, so `keepKind`'s "both off means both on" rule
-   * still holds — the control simply cannot express that state any more.
-   */
-  const kindKey: 'all' | 'single' | 'league' =
-    kinds.single === kinds.league ? 'all' : kinds.single ? 'single' : 'league';
-  const setKindKey = (key: 'all' | 'single' | 'league') =>
-    setKinds(
-      key === 'all'
-        ? AllKinds
-        : key === 'single'
-          ? { single: true, league: false }
-          : { single: false, league: true }
-    );
-
-  const ofChosenKind = matches.filter((m) => keepKind(m.session_id, kinds));
-  const upcoming = ofChosenKind.filter((m) => !hasFinished(m, loadedAt));
-  const past = ofChosenKind.filter((m) => hasFinished(m, loadedAt)).reverse();
+  const upcoming = matches.filter((m) => !hasFinished(m, loadedAt));
+  const past = matches.filter((m) => hasFinished(m, loadedAt)).reverse();
 
 
   // Read from the freshly loaded list, so the sheets show current seats rather
@@ -407,26 +319,43 @@ export default function MatchesScreen() {
     }
   };
 
-  const editingMatch = matches.find((match) => match.id === editingMatchId) ?? null;
+  /** Outside substitutes have no attendance record, so they leave the table directly. */
+  const leaveSeat = async (match: Match) => {
+    if (!userId) return;
 
-  const mixed =
-    matches.some((m) => m.session_id === null) && matches.some((m) => m.session_id !== null);
+    setLeavingMatchId(match.id);
+    try {
+      await leaveMatch(match.id, userId);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not release your seat.');
+    } finally {
+      setLeavingMatchId(null);
+    }
+  };
 
   const editMeetupFor = (item: Match) =>
-    item.session_id && item.league_id && organizedLeagues.some(league => league.id === item.league_id && !league.archived_at)
+    item.session_id && item.league_id && organizedLeagues.some((league) => league.id === item.league_id && !league.archived_at)
       ? () => router.navigate({ pathname: '/leagues', params: { editLeague: item.league_id!, editMeetup: item.session_id! } })
       : undefined;
 
-  const rowFor = (item: Match) => (
+  const rowFor = (item: Match) => {
+    const itemAttendance = attendance && attendance[item.session_id ?? ''];
+    const exit = seatExit(itemAttendance, {
+      seated: isSeated(item, userId ?? ''),
+      isHost: item.host_id === userId,
+      finished: hasFinished(item, loadedAt),
+    });
+
+    return (
     <MatchCard
-      isLeagueOrganizer={organizedLeagues.some(league => league.id === item.league_id)}
       key={item.id}
+      isLeagueOrganizer={organizedLeagues.some((league) => league.id === item.league_id)}
       match={item}
       userId={userId ?? ''}
       now={hasFinished(item, loadedAt) ? undefined : loadedAt}
       // Tapping the card opens its details, and the host can go straight from
       // there into the same sheet this row's pencil opens.
-      onEdit={item.session_id ? undefined : () => setEditingMatchId(item.id)}
       onEditMeetup={editMeetupFor(item)}
       // The same offer the row makes, repeated on this member's own roster row
       // inside the sheet — and hidden past the date on the same reasoning as the
@@ -440,26 +369,24 @@ export default function MatchesScreen() {
           sentToCalendar={calendarSent.has(item.id)}
           leaving={leavingMatchId === item.id}
           now={loadedAt}
-          attendance={item.session_id ? attendance && attendance[item.session_id] : undefined}
+          attendance={itemAttendance}
           onRsvp={(status) => rsvp(item, status)}
+          onLeave={() => leaveSeat(item)}
           onAddToCalendar={() => sendToCalendar(item)}
-          onEdit={() => setEditingMatchId(item.id)}
           onEditMeetup={editMeetupFor(item)}
           onEnterScores={() => setScoringMatchId(item.id)}
-          onLeave={() => giveUpSeat(item)}
         />
       }
-      // Also in the detail sheet, where somebody who opened a match to check the
-      // date can act on it without closing the sheet first. Guarded by the same
-      // predicate the row uses, because the sheet draws a rule above its footer
-      // and a rule over an empty row is just a line across the screen.
       detailAction={
-        !(item.session_id && attendance === null) && canLeave(item, userId ?? '', loadedAt) ? (
-          <LeaveButton busy={leavingMatchId === item.id} onPress={() => giveUpSeat(item)} />
+        exit ? (
+          <Button variant="plain" busy={leavingMatchId === item.id}
+            label={exit === 'decline' ? "Can't make it" : 'Release my seat'}
+            onPress={() => (exit === 'leave' ? leaveSeat(item) : rsvp(item, 'out'))} />
         ) : undefined
       }
     />
-  );
+    );
+  };
 
   return (
     <>
@@ -473,21 +400,7 @@ export default function MatchesScreen() {
           onProfilePress={() => router.push('/profile')}
         />
 
-        <TitleBlock eyebrow="Your games" title="My matches" />
-
-        {/* Only worth offering once there is something of each kind to tell apart. */}
-        {mixed ? (
-          <SegmentedControl
-            accessibilityLabel="Match type"
-            value={kindKey}
-            onChange={setKindKey}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'single', label: 'Single' },
-              { value: 'league', label: 'League' },
-            ]}
-          />
-        ) : null}
+        <TitleBlock eyebrow="League tables" title="Schedule" subtitle="Your assigned tables and substitute seats" />
 
         {error ? <Text style={[text.meta, { color: colors.danger }]}>{error}</Text> : null}
 
@@ -509,12 +422,12 @@ export default function MatchesScreen() {
               /* Dashed rather than a card: an empty list should not look full. */
               <DashedCard>
                 <View style={{ flex: 1 }}>
-                  <Text style={[text.bodyStrong, { color: colors.ink }]}>Nothing booked</Text>
+                  <Text style={[text.bodyStrong, { color: colors.ink }]}>No upcoming tables</Text>
                   <Text style={[text.meta, { color: colors.inkMuted }]}>
-                    Grab a seat at a table near you.
+                    Check your league for upcoming meetups or find a substitute seat.
                   </Text>
                 </View>
-                <GradientButton size="sm" label="Find a table" onPress={() => router.push('/')} />
+                <GradientButton size="sm" label="Find a league" onPress={() => router.navigate('/find-league')} />
               </DashedCard>
             )}
 
@@ -561,19 +474,6 @@ export default function MatchesScreen() {
         />
       ) : null}
 
-      {/* Keyed on the match so the form is rebuilt from that match's details
-          rather than keeping whatever the last one was edited to. */}
-      <MatchSheet
-        key={`edit-${editingMatch?.id ?? 'none'}`}
-        hostId={userId}
-        match={editingMatch}
-        visible={editingMatch !== null}
-        onClose={() => setEditingMatchId(null)}
-        onSaved={async () => {
-          setEditingMatchId(null);
-          await load();
-        }}
-      />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { ProfileSetupBanner } from '@/components/profile-setup-banner';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
@@ -117,7 +118,7 @@ function NewLeagueForm({
             label="Open to join"
             description={
               isPublic
-                ? 'Anyone signed in can find this league in Browse and join it.'
+                ? 'Anyone signed in can find this league in Find a League and join it.'
                 : 'Invite-only. Only people you send the link to can join.'
             }
           />
@@ -136,7 +137,7 @@ function NewLeagueForm({
                 style={field}
               />
               <Text style={[text.caption, { color: colors.inkMuted }]}>
-                Browse stops offering the league once it is full. Leave blank for no limit.
+                Players can join until the league is full. Leave blank for no limit.
               </Text>
             </View>
           ) : null}
@@ -371,14 +372,15 @@ export default function LeaguesScreen() {
             ? 'Not in a league'
             : `${leagues.length} ${leagues.length === 1 ? 'league' : 'leagues'}`
         }
-        title="Leagues"
-        subtitle="Seasons, meetups, and standings of their own"
+        title="My Leagues"
+        subtitle="Meetups, attendance and season standings"
       />
 
       {error ? <Text style={[text.meta, { color: colors.danger }]}>{error}</Text> : null}
 
       {isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
+      <ProfileSetupBanner />
       <PoolInbox onOpen={openUpdate} />
 
       {live.map((league) => (
@@ -394,6 +396,7 @@ export default function LeaguesScreen() {
         </>
       ) : null}
 
+      {!isCreating && <Button variant="soft" label="Find a League" icon="search" onPress={() => router.navigate('/find-league')} />}
       {isCreating ? (
         <NewLeagueForm onCreate={create} onCancel={() => setIsCreating(false)} busy={busy} />
       ) : (
@@ -402,7 +405,7 @@ export default function LeaguesScreen() {
 
       {!isLoading && leagues.length === 0 && !isCreating ? (
         <Text style={[text.meta, { color: colors.inkMuted, textAlign: 'center' }]}>
-          Start one and share its link, or open a link somebody sent you.
+          Open a league invitation, find a public league or start your own.
         </Text>
       ) : null}
     </ScreenScaffold>
