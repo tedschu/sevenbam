@@ -895,6 +895,14 @@ export type Database = {
       }
     }
     Functions: {
+      league_interest_notes: {
+        Args: Record<never, never>
+        Returns: { id: string; league_id: string; league_name: string; player_name: string | null; note: string; reply: string | null; sent: boolean }[]
+      }
+      send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
+      reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
+      withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
+      dismiss_league_interest: { Args: { p_id: string }; Returns: undefined }
       preview_league_invite: { Args: { p_token: string }; Returns: Json }
       remove_league_member: {
         Args: { p_league_id: string; p_profile_id: string }

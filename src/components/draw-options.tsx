@@ -45,7 +45,7 @@ export function DrawOptions({ session, going, busy, cancel, draw }: {
       </ThemedText>}
       {session.tables > 0 && <ThemedText type="small">
         Reshuffling replaces manual moves, keeps seated substitutes and closes pool posts.
-        {session.subs_open > 0 ? ' All remaining openings will appear on Browse until the meetup starts.' : ' Open seats stay private.'}
+        {session.subs_open > 0 ? ' All remaining openings will appear on Find a League until the meetup starts.' : ' Open seats stay private.'}
       </ThemedText>}
       {going !== undefined && count === 0 && !session.tables && <ThemedText type="small">No players are going yet.</ThemedText>}
       {!!error && <ThemedText accessibilityRole="alert" type="smallBold">{error}</ThemedText>}

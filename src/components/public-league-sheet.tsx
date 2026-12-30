@@ -1,3 +1,4 @@
+import { NoteEditor } from '@/components/league-interest';
 import { Text, View } from 'react-native';
 
 import { GradientButton } from '@/components/kit/controls';
@@ -11,7 +12,7 @@ import { canMap, openMap } from '@/lib/maps';
 import { formatFullWhen } from '@/lib/matches';
 
 /**
- * A public league, opened from its card in Browse.
+ * A public league, opened from Find a League.
  *
  * Answers the question the card cannot: where the next meetup actually is, and what
  * joining a league gets you — which is not a seat, because league seats come from a
@@ -29,7 +30,7 @@ export function PublicLeagueSheet({
   visible,
   busy,
   onClose,
-  onJoin,
+  onJoin, noteSent, onSent,
 }: {
   league: PublicLeague;
   /** Miles to the next meetup, when both ends have coordinates. */
@@ -38,6 +39,8 @@ export function PublicLeagueSheet({
   busy: boolean;
   onClose: () => void;
   onJoin: () => void;
+  noteSent: boolean;
+  onSent: () => void;
 }) {
   const tint = leagueEdge(league.color);
   const full = league.seats_left !== null && league.seats_left <= 0;
@@ -81,9 +84,19 @@ export function PublicLeagueSheet({
         {league.is_member ? (
           <Text style={[text.meta, { color: colors.link }]}>You are already in this league.</Text>
         ) : (
-          <Text style={[text.meta, { color: colors.inkMuted }]}>Who is in it is visible to members.</Text>
+          <Text style={[text.meta, { color: colors.inkMuted }]}>Only members can see the roster.</Text>
         )}
       </SheetSection>
+
+      {!league.is_member && (
+        <SheetSection title="Interested in joining?">
+          {noteSent ? (
+            <Text accessibilityLiveRegion="polite" style={[text.bodyStrong, {color: colors.link}]}>Note sent. See My Leagues for replies or to withdraw your note.</Text>
+          ) : (
+            <NoteEditor leagueId={league.id} onDone={onSent} />
+          )}
+        </SheetSection>
+      )}
 
       <SheetSection title="Next meetup">
         {league.next_meetup ? (
@@ -107,7 +120,7 @@ export function PublicLeagueSheet({
         ) : (
           <Text style={[text.meta, { color: colors.inkMuted }]}>
             Nothing on the calendar yet. The organizer sets the meetups, and they show
-            up in My Matches once the tables are drawn.
+            up in Schedule once the tables are drawn.
           </Text>
         )}
       </SheetSection>
@@ -122,7 +135,8 @@ export function PublicLeagueSheet({
 
       {league.is_member || full ? null : (
         <SheetSection title="Contact information">
-          <Text style={[text.meta, { color: colors.inkMuted }]}>Joining shares your email address with the league organizers so they can send updates. Other players do not see it.</Text>
+          <Text style={[text.meta, { color: colors.inkMuted }]}>Joining shares your email address with the league organizers so they can send updates. Other players do not see it.
+            {noteSent ? ' Joining also clears your note and any reply.' : ''}</Text>
         </SheetSection>
       )}
       {league.is_member || full ? null : (

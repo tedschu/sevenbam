@@ -271,7 +271,7 @@ export async function fetchMyMatches(userId: string, globalView = false): Promis
   if (globalView) {
     const { data, error } = await supabase
       .from('matches')
-      .select(MATCH_SELECT)
+      .select(MATCH_SELECT).not('session_id', 'is', null)
       .order('date_time');
 
     if (error) throw error;
@@ -286,7 +286,7 @@ export async function fetchMyMatches(userId: string, globalView = false): Promis
   if (seatsError) throw seatsError;
 
   const seatedIds = seats.map((seat) => seat.match_id);
-  const query = supabase.from('matches').select(MATCH_SELECT).order('date_time');
+  const query = supabase.from('matches').select(MATCH_SELECT).not('session_id', 'is', null).order('date_time');
 
   // `id.in.()` is not valid PostgREST, so only widen the filter when there are seats.
   const { data, error } = await (seatedIds.length
@@ -333,24 +333,12 @@ export async function createMatch(hostId: string, match: NewMatch): Promise<stri
   return data.id;
 }
 
-// Browse includes tagged pickups and scheduled tables explicitly recruiting subs.
-export async function fetchUpcomingMatches(globalView = false): Promise<Match[]> {
-  const upcoming = <T extends string>(columns: T) => {
-    const query = supabase.from('matches').select(columns)
-      .in('status', ['open', 'full'])
-      .gte('date_time', new Date().toISOString())
-      .order('date_time');
-    return globalView ? query : query.or('session_id.is.null,needs_sub.eq.true');
-  };
+/** Published league tables visible to the caller under membership rules. */
+export async function fetchUpcomingMatches(): Promise<Match[]> {
+  const { data, error } = await supabase.from('matches').select(MATCH_SELECT)
+    .not('session_id', 'is', null).eq('needs_sub', true).eq('status', 'open')
+    .gt('date_time', new Date().toISOString()).order('date_time');
 
-  const { data, error } = await upcoming(MATCH_SELECT);
-  // An older database may lack both the openings RPC and the guest flag.
-  // Show only untagged pickups until the privacy migration is installed.
-  if (error?.code === '42703' && error.message.includes('open_to_guests')) {
-    const legacy = await upcoming(BASE_MATCH_SELECT).is('league_id', null);
-    if (legacy.error) throw legacy.error;
-    return (legacy.data ?? []).map(row => ({ ...row, open_to_guests: false })) as Match[];
-  }
   if (error) throw error;
   return (data ?? []) as Match[];
 }

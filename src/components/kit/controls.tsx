@@ -351,12 +351,14 @@ export function Toggle({
   value,
   onValueChange,
   label,
+  labelColor = colors.ink,
   description,
   disabled = false,
 }: {
   value: boolean;
   onValueChange: (value: boolean) => void;
   label: string;
+  labelColor?: string;
   description?: string;
   disabled?: boolean;
 }) {
@@ -387,13 +389,13 @@ export function Toggle({
       accessibilityLabel={label}
       accessibilityHint={description}
       accessibilityState={{ checked: value, disabled }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, opacity: disabled ? 0.5 : 1 }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[text.bodyStrong, { color: colors.ink }]}>{label}</Text>
+        <Text style={[text.bodyStrong, { color: labelColor }]}>{label}</Text>
         {description ? <Text style={[text.caption, { color: colors.inkMuted }]}>{description}</Text> : null}
       </View>
       <Animated.View
-        style={{ width: 52, height: 32, borderRadius: 16, padding: 3, backgroundColor: trackColor }}>
+        style={{ width: 52, height: 32, borderRadius: 16, padding: 3, backgroundColor: trackColor, opacity: disabled ? 0.5 : 1 }}>
         <Animated.View
           style={[
             { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.white, transform: [{ translateX }] },

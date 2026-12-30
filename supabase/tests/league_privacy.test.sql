@@ -183,6 +183,27 @@ begin
   if not denied then raise exception 'Substitute claimed a second seat'; end if;
 end $$;
 
+-- An outside substitute has no attendance record. Leaving the table directly is
+-- the only way to release the seat, so the app must keep offering it.
+savepoint outside_release;
+do $$
+declare f privacy_fixture%rowtype; denied boolean := false;
+begin
+  select * into f from privacy_fixture;
+  if exists (select 1 from public.session_attendance_summary where session_id = f.session_id) then
+    raise exception 'Outside substitute can read league attendance';
+  end if;
+  begin perform public.set_session_attendance(f.session_id, 'out');
+  exception when others then denied := true; end;
+  if not denied then raise exception 'Outside substitute answered for the league'; end if;
+  delete from public.match_players where match_id = f.table_id and player_id = f.substitute;
+  if not found then raise exception 'Outside substitute cannot release their seat'; end if;
+  if not exists (select 1 from public.public_substitute_openings() where match_id = f.table_id) then
+    raise exception 'Released seat did not reopen';
+  end if;
+end $$;
+rollback to outside_release;
+
 select set_config('request.jwt.claims', jsonb_build_object('sub', admin_id)::text, true) from privacy_fixture;
 do $$
 declare f privacy_fixture%rowtype;

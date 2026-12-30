@@ -19,17 +19,17 @@ import { useGlobalView } from '@/hooks/use-global-view';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 import { fetchMyBearings } from '@/lib/profile';
 
-import { fetchLeaderboard, type LeaderboardRow } from '@/lib/leaderboard';
+import { type LeaderboardRow } from '@/lib/leaderboard';
 import { fetchLeagueStandings, fetchMyLeagues, fetchSeasons, type Season, type MyLeague } from '@/lib/leagues';
 import { supabase } from '@/lib/supabase';
 
 const AppMark = require('@/assets/images/app-mark.png');
 
-type Scope = { id: string | null; label: string; tint: string | null };
+type Scope = { id: string; label: string; tint: string | null };
 
 /**
  * Both sources carry the same columns now, so the avatar is no longer an optional
- * extra bolted on for the league board — the all-matches view selects it too.
+ * extra bolted on for the league board — the personal view selects it too.
  */
 type RankedRow = LeaderboardRow & { rank: number };
 
@@ -148,7 +148,6 @@ export default function LeaderboardScreen() {
   });
   const [userId, setUserId] = useState<string | null>(null);
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
-  // null means personal pickup results. Leagues are picked by id.
   const [scopeId, setScopeId] = useState<string | null>(null);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
@@ -158,7 +157,7 @@ export default function LeaderboardScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const load = useCallback(async (choice = selection.current) => {
+  const load = useCallback(async () => {
     const id = ++request.current;
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -166,16 +165,15 @@ export default function LeaderboardScreen() {
         user ? fetchMyBearings(user.id) : null,
         user ? fetchMyLeagues(user.id, globalView) : [],
       ]);
-      const unavailable = choice?.league != null && !mine.some((l) => l.id === choice.league);
-      const league = unavailable ? null : choice ? choice.league : mine[0]?.id ?? null;
+      const choice = selection.current;
+      const league = choice && mine.some((l) => l.id === choice.league)
+        ? choice.league : mine.find(l => !l.archived_at)?.id ?? mine[0]?.id ?? null;
       const available = league ? await fetchSeasons(league) : [];
       const season = choice?.league === league && choice.season === null ? null
         : (available.find((s) => s.id === choice?.season)
           ?? available.find((s) => s.status === 'active') ?? available[0])?.id ?? null;
-      const standings = league ? await fetchLeagueStandings(league, season) : await fetchLeaderboard();
+      const standings = league ? await fetchLeagueStandings(league, season) : [];
       if (request.current !== id) return;
-      // Commit the selection with the chips so a failed switch keeps refresh in sync.
-      selection.current = unavailable ? { league: null } : choice;
       setUserId(user?.id ?? null);
       if (profile) setMe(profile);
       setLeagues(mine);
@@ -183,7 +181,7 @@ export default function LeaderboardScreen() {
       setSeasons(available);
       setSeasonId(season);
       setRows(withRanks(standings));
-      setError(unavailable ? 'That league is unavailable in this view. Showing My stats.' : null);
+      setError(null);
     } catch (cause) {
       if (request.current === id) {
         setRows([]);
@@ -195,8 +193,9 @@ export default function LeaderboardScreen() {
   }, [globalView]);
 
   const choose = (league: string | null, season?: string | null) => {
+    selection.current = { league, season };
     setIsLoading(true);
-    void load({ league, season });
+    void load();
   };
 
   // Standings move whenever a host enters scores, so refetch on focus.
@@ -206,7 +205,7 @@ export default function LeaderboardScreen() {
         selection.current = { league, season };
         setIsLoading(true);
         // Clearing the params triggers this effect again with the selection captured.
-        router.setParams({ league: undefined, season: undefined });
+        router.setParams({ league: '', season: '' });
         return;
       }
       void load();
@@ -225,7 +224,6 @@ export default function LeaderboardScreen() {
 
   // Only worth showing when there is more than one thing to pick between.
   const scopes: Scope[] = [
-    { id: null, label: 'My stats', tint: null },
     ...leagues.map((league) => ({
       id: league.id,
       label: league.name,
@@ -248,25 +246,23 @@ export default function LeaderboardScreen() {
       />
 
       <TitleBlock
-        eyebrow={!activeLeague ? 'Ad hoc games' :
+        eyebrow={!activeLeague ? 'Leagues' :
           playedCount === 0
             ? 'No cards recorded'
             : `${playedCount} ranked ${playedCount === 1 ? 'player' : 'players'}`
         }
-        title={activeLeague ? "Leaderboard" : "My stats"}
+        title="Standings"
         subtitle={
-          activeLeague ? `${activeLeague.name}, by total points` : 'Your results from ad hoc games'
+          activeLeague ? `${activeLeague.name}, by total points` : undefined
         }
       />
 
-      {/* One chip per league you are in, plus personal stats. Leagues you are not in
-          are not offered, and RLS would not return them anyway. */}
       {scopes.length > 1 ? (
         <ScopeChips
-          value={scopeId ?? 'all'}
-          onChange={(next) => choose(next === 'all' ? null : next)}
+          value={scopeId ?? ''}
+          onChange={(next) => choose(next)}
           options={scopes.map((scope) => ({
-            value: scope.id ?? 'all',
+            value: scope.id,
             label: scope.label,
             dotColor: scope.tint ?? undefined,
           }))}
@@ -288,7 +284,7 @@ export default function LeaderboardScreen() {
               ? seasons.find((s) => s.id === seasonId)?.count_substitutes
                 ? 'Substitute scores count this season.'
                 : 'Substitute scores are excluded this season.'
-              : 'Only league meetups count. Each season uses its own substitute scoring rule.'}
+              : 'Only scheduled meetups count. Each season’s scoring rules apply.'}
           </Text>
         </>
       ) : null}
@@ -298,30 +294,9 @@ export default function LeaderboardScreen() {
       {isLoading ? (
         <ActivityIndicator style={{ marginTop: 40 }} />
       ) : !activeLeague ? (
-        mine && mine.games_played > 0 ? (
-          <Card gap={12}>
-            <Text style={[text.displaySm, { color: colors.ink }]}>{mine.total_points} points</Text>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              {[
-                ['Games', mine.games_played],
-                ['Wins', mine.wins],
-                ['Avg. points', mine.average_points?.toFixed(1)],
-              ].map(([label, value]) => (
-                <View key={label}>
-                  <Text style={[text.meta, { color: colors.inkMuted }]}>{label}</Text>
-                  <Text style={[text.sectionTitle, { color: colors.ink }]}>{value}</Text>
-                </View>
-              ))}
-            </View>
-            <Text style={[text.caption, { color: colors.inkMuted }]}>
-              Scored ad hoc games count here, even when tagged with a league.
-            </Text>
-          </Card>
-        ) : !error ? (
-          <Text style={[text.body, { color: colors.inkMuted }]}>
-            Your stats will appear here after your first scored ad hoc game.
-          </Text>
-        ) : null
+        !error && <Text style={[text.body, { color: colors.inkMuted }]}>
+          Join a league to see its season standings.
+        </Text>
       ) : (
         <>
           {/* Hidden for somebody who is not in this scope at all — a standing card
@@ -379,7 +354,7 @@ export default function LeaderboardScreen() {
 
           {rows.some((row) => row.games_played > 0) ? (
             <Text style={[text.caption, { color: colors.inkMuted, textAlign: 'center' }]}>
-              Totals count scored league meetups.
+              Totals count finished matches with scores entered.
             </Text>
           ) : null}
         </>

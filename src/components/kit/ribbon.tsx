@@ -123,6 +123,14 @@ export function Ribbon({
    * the wrong definition, or render nothing at all on Android.
    */
   const gradientId = `ribbon-${useId().replace(/:/g, '')}`;
+  const stroke = {
+    d: preset.d,
+    stroke: `url(#${gradientId})`,
+    strokeWidth: preset.strokeWidth,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    opacity: preset.opacity,
+  } as const;
   // Held in state, not a ref: `reactCompiler` is on, and reading `ref.current`
   // during render is what the compiler's lint forbids. Same shape as
   // `animated-icon.web.tsx`.
@@ -169,16 +177,11 @@ export function Ribbon({
           ))}
         </LinearGradient>
       </Defs>
-      <AnimatedPath
-        d={preset.d}
-        stroke={`url(#${gradientId})`}
-        strokeWidth={preset.strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={preset.opacity}
-        strokeDasharray={animateIn ? [preset.length, preset.length] : undefined}
-        strokeDashoffset={animateIn ? offset : undefined}
-      />
+      {animateIn ? (
+        <AnimatedPath {...stroke} strokeDasharray={[preset.length, preset.length]} strokeDashoffset={offset} />
+      ) : (
+        <Path {...stroke} />
+      )}
     </Svg>
   );
 }

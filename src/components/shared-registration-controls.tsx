@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { Button, GradientButton } from '@/components/kit/controls';
 import { InsetWell } from '@/components/kit/layout';
@@ -8,10 +8,20 @@ import type { SharedAttendance } from '@/lib/shared-seats';
 import type { SharedChoice, SharedRegistration } from '@/lib/shared-registration-api';
 
 type Member = { id: string; name: string };
-export function SharedRegistrationSetup({ available, busy, onCreate }: { available: Member[]; busy: boolean; onCreate: (first: string, second: string) => Promise<boolean> }) {
+export function SharedRegistrationSetup({ available, busy, onCreate, hint }: {
+  available: Member[];
+  busy: boolean;
+  onCreate: (first: string, second: string) => Promise<boolean>;
+  hint?: ReactNode;
+}) {
   const [open,setOpen]=useState(false);
   const [selected,setSelected]=useState<string[]>([]);
-  if (!open) return <GradientButton label="Create shared registration" icon="plus" disabled={busy || available.length<2} onPress={()=>setOpen(true)} />;
+  if (!open) return (
+    <View style={{ gap: 8 }}>
+      <GradientButton label="Create shared registration" icon="plus" disabled={busy || available.length<2} onPress={()=>setOpen(true)} />
+      {hint}
+    </View>
+  );
   return <InsetWell style={{gap:8}}>
     <Text style={[text.bodyStrong,{color:colors.ink}]}>Select two regular players</Text>
     <Text style={[text.meta,{color:colors.inkMuted}]}>One season registration, two accounts. Their meetup scores are averaged when both play. Earlier RSVPs take priority. Other dates alternate. If both players said yes, approve the extra seat before drawing.</Text>

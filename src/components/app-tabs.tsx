@@ -13,10 +13,6 @@ import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
  * its own children with nowhere to put ours. `expo-router/ui` hands the markup
  * back, which is the only way to draw it — and doing it once means web and native
  * can no longer drift apart.
- *
- * Browse stays on the `index` route. Google returns members to the app's origin
- * after sign-in and recovery links land there too, so `/` has to be a real screen
- * rather than a redirect to `/browse`.
  */
 export default function AppTabs() {
   const needsSetup = useNeedsProfileSetup();
@@ -40,28 +36,21 @@ export default function AppTabs() {
       <TabSlot style={{ flex: 1, overflow: 'hidden' }} />
       <TabList asChild>
         <TabBarShell>
-          <TabTrigger name="index" href="/" asChild>
-            <TabBarButton icon="search" label="Browse" />
+          <TabTrigger name="leagues" href="/leagues" asChild>
+            <TabBarButton icon="trophy" label="My Leagues" unread={updates.length} />
           </TabTrigger>
           <TabTrigger name="matches" href="/matches" asChild>
-            {/* "My matches" wraps on a small phone; the screen keeps the full title. */}
-            <TabBarButton icon="calendar" label="Matches" />
+            <TabBarButton icon="calendar" label="Schedule" />
           </TabTrigger>
-          <TabTrigger name="leagues" href="/leagues" asChild>
-            <TabBarButton icon="trophy" label="Leagues" unread={updates.length} />
+          <TabTrigger name="find-league" href="/find-league" asChild>
+            <TabBarButton icon="search" label="Find a League" />
           </TabTrigger>
           <TabTrigger name="leaderboard" href="/leaderboard" asChild>
-            <TabBarButton icon="bars" label="Leaderboard" />
+            <TabBarButton icon="bars" label="Standings" />
           </TabTrigger>
           <TabTrigger name="profile" href="/profile" asChild>
             <TabBarButton icon="profile" label="Profile" badge={needsSetup} />
           </TabTrigger>
-          {/* The component gallery, in development only. */}
-          {__DEV__ ? (
-            <TabTrigger name="gallery" href="/gallery" asChild>
-              <TabBarButton icon="info" label="Kit" />
-            </TabTrigger>
-          ) : null}
         </TabBarShell>
       </TabList>
     </Tabs>

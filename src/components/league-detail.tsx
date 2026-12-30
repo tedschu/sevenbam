@@ -342,7 +342,7 @@ export function LeagueDetail({
   /**
    * The instant "has this meetup been and gone" is measured against. Captured when
    * the screen loads rather than read while rendering, which the React compiler
-   * refuses outright — the same reason `loadedAt` exists on My Matches.
+   * refuses outright — the same reason `loadedAt` exists on Schedule.
    */
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   /**
@@ -376,7 +376,7 @@ export function LeagueDetail({
   const [sessionVenue, setSessionVenue] = useState('');
   /**
    * The meetup's position, resolved when a suggestion is picked. This is what
-   * Browse measures a public league's distance against, so a league that wants to
+   * Find a League measures a public league's distance against, so a league that wants to
    * be findable wants its meetups picked from the list rather than typed.
    */
   const [sessionAt, setSessionAt] = useState<Coordinates | null>(null);
@@ -709,7 +709,7 @@ export function LeagueDetail({
       await reloadSessions();
       await refreshSeating(session.id);
       setSubPrompt(null);
-      setSuccess(count > 0 ? 'Substitute openings published to Browse.' : 'No tables have open seats.');
+      setSuccess(count > 0 ? 'Substitute openings published to Find a League.' : 'No tables have open seats.');
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not publish substitute openings.');
@@ -1025,10 +1025,10 @@ export function LeagueDetail({
       const { subject, body } = noticeCanceled
         ? {
             subject: `Meetup canceled · ${title}`,
-            body: `${title} on ${formatWhen(noticeEvent.date_time)} has been canceled.\n\nCheck My Matches or your league schedule: ${AppOrigin}\n\nIf you saved this event to your calendar, please remove it.\n\n— SEVEN BAM`,
+            body: `${title} on ${formatWhen(noticeEvent.date_time)} has been canceled.\n\nCheck Schedule or your league schedule: ${AppOrigin}\n\nIf you saved this event to your calendar, please remove it.\n\n— SEVEN BAM`,
           }
         : changeNotice({
-            title, changes, after: noticeEvent, where: 'My Matches',
+            title, changes, after: noticeEvent, where: 'Schedule',
             from: await fetchMyContact(),
           });
       const { omitted } = await openGroupEmail({
@@ -1373,7 +1373,7 @@ export function LeagueDetail({
 
       {/* What changed under them while they were away.
 
-          Above the league rather than on Browse with the profile prompt: the news
+          Above the league rather than on Find a League with the profile prompt: the news
           is about this league specifically, and it is only actionable next to the
           controls it just granted or took away. Dismissed explicitly rather than
           on sight — being handed a league is worth an acknowledgement, and a
@@ -1670,7 +1670,7 @@ export function LeagueDetail({
               )}
 
               {/* Autocompleted rather than typed, so the meetup carries a
-                  position — which is how far away Browse says this league is. */}
+                  position — which is how far away Find a League says this league is. */}
               <PlaceAutocompleteInput
                 label="Venue"
                 value={sessionVenue}
@@ -1976,7 +1976,7 @@ export function LeagueDetail({
                               <EmptySeat size={28} ring={designColors.white} />
                               <Text style={[designText.meta, { color: designColors.inkMuted }]}>
                                 {isPast(session) || canceled || isArchived ? 'Empty seat'
-                                  : table.needs_sub ? 'Open on Browse'
+                                  : table.needs_sub ? 'Open on Find a League'
                                   : seat < (session.pool?.tables.find(t => t.id === table.id)?.posted ?? 0)
                                     ? 'Posted to league pool' : 'Empty seat · private'}
                               </Text>
@@ -1991,14 +1991,14 @@ export function LeagueDetail({
                 {drawn && !canceled && !isArchived && !isPast(session) && (
                   <ThemedText type="small" themeColor="textSecondary">
                     {session.subs_open > 0
-                      ? 'Only published tables appear in Browse. If a player leaves one, the seat reappears until recruiting stops or the meetup starts.'
-                      : 'Open seats are private. Only an organizer can publish them to Browse.'}
+                      ? 'Only published tables appear in Find a League. If a player leaves one, the seat reappears until recruiting stops or the meetup starts.'
+                      : 'Open seats are private. Only an organizer can publish them to Find a League.'}
                   </ThemedText>
                 )}
                 {session.subs_open > 0 ? (
                   <View style={{ gap: 6 }}>
                     <Pill
-                      label={isArchived || isPast(session) ? 'Recruitment inactive' : session.subs_available > 0 ? 'Published to Browse' : 'Recruitment on · all seats filled'}
+                      label={isArchived || isPast(session) ? 'Recruitment inactive' : session.subs_available > 0 ? 'Published to Find a League' : 'Recruitment on · all seats filled'}
                       tone="hosting"
                     />
                     <ThemedText type="small" themeColor="textSecondary">
@@ -2032,7 +2032,7 @@ export function LeagueDetail({
 
                 {canRun && !hasPosts && session.pool && subPrompt?.sessionId === session.id && !canceled && !isPast(session) ? (
                   <InsetWell>
-                    <ThemedText type="defaultSemiBold">Publish remaining seats to public Browse?</ThemedText>
+                    <ThemedText type="defaultSemiBold">Publish remaining substitute seats?</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
                       Publishing now lists all open tables for eligible signed-in players outside this league. They see the time, general area and openings until seats fill, you stop recruiting or play starts. The venue and players stay private until they join.
                     </ThemedText>
@@ -2050,7 +2050,7 @@ export function LeagueDetail({
                       accessibilityLabel="Public town or neighborhood"
                     />
                     <ThemedText type="small" themeColor="textSecondary">Do not enter a street address, private venue or player name.</ThemedText>
-                    <GradientButton label="Publish to Browse" size="md" busy={busy === `subs-${session.id}`} disabled={!subPrompt.area.trim()} onPress={() => publishSubs(session)} />
+                    <GradientButton label="Publish to Find a League" size="md" busy={busy === `subs-${session.id}`} disabled={!subPrompt.area.trim()} onPress={() => publishSubs(session)} />
                     <Button variant="plain" label="Cancel" onPress={() => setSubPrompt(null)} disabled={busy === `subs-${session.id}`} />
                   </InsetWell>
                 ) : null}
@@ -2072,7 +2072,7 @@ export function LeagueDetail({
                     <ThemedText type="defaultSemiBold">Give up your seat?</ThemedText>
                     <ThemedText type="small">
                       Your seat will be released immediately. Changing back to Going won’t restore it.
-                      {session.subs_open > 0 ? ' If your table is published, someone on Browse can take it.' : ' The opening stays private.'}
+                      {session.subs_open > 0 ? ' If your table is published, someone on Find a League can take it.' : ' The opening stays private.'}
                     </ThemedText>
                     <Button label="Confirm I can’t make it" variant="outline" onPress={() => answer(session, 'out')} />
                     <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
@@ -2189,7 +2189,7 @@ export function LeagueDetail({
                         term: drawLabel,
                         body:
                           'deals attending regulars into tables of four and adds each table to their ' +
-                          "My Matches. It locks once a table is played, so scores can't be erased.",
+                          "Schedule. It locks once a table is played, so scores can't be erased.",
                       },
                       {
                         icon: 'users',
@@ -2198,7 +2198,7 @@ export function LeagueDetail({
                         chipBorder: true,
                         term: 'Substitute pool',
                         body:
-                          "lets you assign available subs or post seats privately. Use public Browse only if you still need players.",
+                          "lets you assign available subs or post seats privately. Use Find a League only if you still need players.",
                       },
                     ]}
                   />
@@ -2213,16 +2213,20 @@ export function LeagueDetail({
         <SectionHeader title="Members" />
       </View>
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Regular players attend by default. Only regulars enter the automatic draw, even if
-          they also organize or substitute. Changes apply at the next draw.
-        </ThemedText>
-        {canRun ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            To switch roles, turn on the new role first. For a non-playing organizer, turn
-            off both playing roles.
+        <View style={{ gap: 6 }}>
+          <ThemedText type="defaultSemiBold" accessibilityRole="header">
+            {canRun ? 'Manage player roles' : 'Player roles'}
           </ThemedText>
-        ) : null}
+          <ThemedText type="small">
+            Regular players are included in each table draw unless they mark themselves absent.
+            Substitutes can fill open seats. Organizers can manage the league whether or not they play.
+          </ThemedText>
+          {canRun && (
+            <ThemedText type="small" themeColor="textSecondary">
+              Role changes take effect the next time tables are drawn.
+            </ThemedText>
+          )}
+        </View>
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         {activeSeason && pairs.length>0 && <InsetWell style={{gap:8}}>
@@ -2238,9 +2242,19 @@ export function LeagueDetail({
             </>:<TextLink label="Remove shared registration" onPress={()=>setUnlinkPair(pair.id)} />)}
           </View>)}
         </InsetWell>}
-        {canRun && activeSeason?.status==='active' && currentSchedule?.shared && <SharedRegistrationSetup key={activeSeason.id}
-          available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
-          busy={!!busy} onCreate={addShared} />}
+        {canRun && activeSeason?.status === 'active' && currentSchedule?.shared && (
+          <SharedRegistrationSetup
+            key={activeSeason.id}
+            available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
+            busy={!!busy}
+            onCreate={addShared}
+            hint={
+              <ThemedText type="small">
+                Two regular players can take turns using one seat and share one spot in the season standings.
+              </ThemedText>
+            }
+          />
+        )}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
@@ -2289,12 +2303,14 @@ export function LeagueDetail({
                 <>
                   <Toggle
                     label="Regular player"
+                    labelColor={theme.text}
                     value={member.is_regular}
                     disabled={!!busy || (!theyOrganize && !member.is_substitute)}
                     onValueChange={(is_regular) => changeRole(member, { is_regular })}
                   />
                   <Toggle
                     label="Substitute pool"
+                    labelColor={theme.text}
                     value={member.is_substitute}
                     disabled={!!busy || (!theyOrganize && !member.is_regular)}
                     onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
@@ -2482,7 +2498,7 @@ export function LeagueDetail({
               isArchived
                 ? 'Archived leagues are never listed, whichever way this is set. The setting is kept for when it is unarchived.'
                 : isPublic
-                  ? 'Listed in Browse for anyone signed in, including the next meetup venue and address.'
+                  ? 'Listed in Find a League for anyone signed in, including the next meetup venue and address.'
                   : 'Invite-only. Only people with a valid invitation link can join.'
             }
           />
@@ -2658,7 +2674,7 @@ export function LeagueDetail({
         </Sheet>
       ) : null}
 
-      {/* The same sheet My Matches opens, handed the whole meetup instead of one
+      {/* The same sheet Schedule opens, handed the whole meetup instead of one
           table. Keyed on the meetup so the drafts are rebuilt from what is
           recorded rather than kept from the last one that was opened. */}
       {scoringSession ? (
@@ -2666,7 +2682,7 @@ export function LeagueDetail({
           key={scoringSession.id}
           tables={scoringTables.map((table) => ({
             match_id: table.id,
-            // Named even when there is one, unlike My Matches: at a meetup the
+            // Named even when there is one, unlike Schedule: at a meetup the
             // table number is how an organizer matches a paper card to a column of
             // names, and a meetup that drew one table this week drew three last.
             label: `Table ${table.table_number ?? '—'}`,

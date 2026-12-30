@@ -65,7 +65,7 @@ export function HomeScreenSheet({
       <Text style={[text.meta, { color: colors.inkMuted }]}>
         This is the web version of Seven Bam — the iOS and Android apps are coming
         soon. Until then, add it to your home screen and it opens just like a native
-        app, straight to your matches. Nothing to install, and you stay signed in.
+        app, straight to your leagues. Nothing to install, and you stay signed in.
       </Text>
 
       <View style={{ gap: 14 }}>

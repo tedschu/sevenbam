@@ -183,7 +183,7 @@ export default function LoginScreen() {
             <View style={styles.brand}>
               <Text style={styles.wordmark}>SEVEN BAM</Text>
               <Text style={styles.tagline}>
-                <Text style={{ color: colors.link }}>Your next game </Text>
+                <Text style={{ color: colors.link }}>Your league </Text>
                 <Text style={{ color: TaglineWarm }}>starts here.</Text>
               </Text>
             </View>
