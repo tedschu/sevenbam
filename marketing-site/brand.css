@@ -1,0 +1,48 @@
+@font-face {
+  font-family: Poppins;
+  src: url(assets/fonts/Poppins_400Regular.ttf);
+  font-display: swap;
+}
+@font-face {
+  font-family: Poppins;
+  src: url(assets/fonts/Poppins_600SemiBold.ttf);
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Poppins;
+  src: url(assets/fonts/Poppins_700Bold.ttf);
+  font-weight: 700;
+  font-display: swap;
+}
+:root {
+  --ink: #141a2e;
+  --muted: #5e6577;
+  --jade: #127a6e;
+  --paper: #f4f5f8;
+  --line: #e7e9ee;
+  --spectrum: linear-gradient(90deg,#2fb7a6,#c7d84a 35%,#ffd44d 55%,#ffa35a 80%,#ff7d72);
+}
+* { box-sizing: border-box }
+body { margin: 0; font: 16px/1.6 Poppins,system-ui,sans-serif; color: var(--ink); background: var(--paper) }
+a { color: var(--jade) }
+.button {
+  display: inline-flex; align-items: center; gap: .8rem; font-weight: 600; padding: .85rem 1.6rem;
+  color: var(--ink); border-radius: 3rem; line-height: 1.35; text-decoration: none;
+  border: 2px solid transparent; background: linear-gradient(white,white) padding-box,var(--spectrum) border-box;
+}
+.button:hover { box-shadow: 0 4px 16px #141a2e17; color: var(--jade) }
+.brand { display: flex; align-items: center; gap: .65rem; font-size: 1.3rem; font-weight: 700;
+  letter-spacing: -.045em; color: var(--ink); text-decoration: none; white-space: nowrap }
+.brand img { border-radius: 24%; background: white; box-shadow: 0 4px 10px #141a2e14 }
+.legal-wrap { width: min(860px,90%); margin: auto; padding-bottom: 5rem; overflow-wrap: anywhere }
+.legal-top { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0 2rem; gap: 1rem; flex-wrap: wrap }
+.legal-top .button { padding: .6rem 1rem; font-size: .9rem }
+.legal-wrap h1 { font-size: clamp(2rem,5vw,3.6rem); line-height: 1.1; letter-spacing: -.05em; margin-bottom: .5rem }
+.legal-wrap h2 { margin: 2rem 0 .5rem; letter-spacing: -.035em }
+.legal-wrap p, .legal-wrap li { color: var(--muted) }
+.legal-wrap strong { color: var(--ink) }
+.legal-wrap .notice, .support-card { background: white; border-radius: 24px; padding: 24px; margin: 20px 0; box-shadow: 0 6px 24px #141a2e0a }
+.support-card h3 { margin: 0 }
+.support-card p:last-child { margin-bottom: 0 }
+.back-link { display: inline-block; margin-top: 2rem; font-weight: 600 }
