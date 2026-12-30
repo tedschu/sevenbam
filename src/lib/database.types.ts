@@ -902,6 +902,7 @@ export type Database = {
       send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
+      dismiss_league_interest: { Args: { p_id: string }; Returns: undefined }
       preview_league_invite: { Args: { p_token: string }; Returns: Json }
       remove_league_member: {
         Args: { p_league_id: string; p_profile_id: string }

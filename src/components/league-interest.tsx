@@ -5,7 +5,7 @@ import { Text, TextInput, View } from 'react-native';
 import { Button, TextLink } from '@/components/kit/controls';
 import { Card, SectionHeader } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
-import { type LeagueNote, readNotes, replyToNote, sendNote, withdrawNote } from '@/lib/league-interest';
+import { dismissNote, type LeagueNote, readNotes, replyToNote, sendNote, withdrawNote } from '@/lib/league-interest';
 
 export function useLeagueNotes() {
   const [notes, setNotes] = useState<LeagueNote[]>([]);
@@ -71,7 +71,16 @@ export function NoteEditor({ leagueId, inquiry, onDone }: {
 function InboxItem({ item, refresh }: { item: LeagueNote; refresh: () => void }) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const [dismissFailed, setDismissFailed] = useState(false);
   const close = () => { setOpen(false); refresh(); };
+  const dismiss = async () => {
+    if (dismissing) return;
+    setDismissing(true);
+    setDismissFailed(false);
+    try { await dismissNote(item.id); refresh(); } catch { setDismissFailed(true); } finally { setDismissing(false); }
+  };
   return (
     <Card gap={10}>
       <Text style={[text.bodyStrong, { color: colors.ink }]}>{item.league_name}</Text>
@@ -92,7 +101,16 @@ function InboxItem({ item, refresh }: { item: LeagueNote; refresh: () => void })
         {failed && <Text style={{color: colors.danger}}>Could not withdraw. Refresh to try again.</Text>}
       </>}
       {open && !item.sent && <NoteEditor leagueId={item.league_id} inquiry={item} onDone={close} />}
-      {(item.sent || !item.reply) && <TextLink label={open ? 'Cancel' : item.sent ? 'Withdraw note' : 'Reply'} onPress={() => setOpen(!open)} />}
+      {confirming && <>
+        <Text style={[text.meta, { color: colors.ink }]}>Dismiss without replying? This hides the note for all organizers. The player is not told.</Text>
+        <Button label="Confirm dismiss" variant="outline" busy={dismissing} onPress={dismiss} />
+      </>}
+      {dismissFailed && <Text accessibilityRole="alert" style={{ color: colors.danger }}>Could not dismiss. Refresh to try again.</Text>}
+      <View style={{ flexDirection: 'row', gap: 20 }}>
+        {!confirming && (item.sent || !item.reply) && <TextLink label={open ? 'Cancel' : item.sent ? 'Withdraw note' : 'Reply'} onPress={() => setOpen(!open)} />}
+        {!item.sent && !open && <TextLink label={confirming ? 'Cancel' : 'Dismiss'} color={colors.inkMuted}
+          onPress={() => { if (item.reply) void dismiss(); else setConfirming(!confirming); }} />}
+      </View>
     </Card>
   );
 }

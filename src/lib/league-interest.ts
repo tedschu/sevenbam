@@ -23,3 +23,8 @@ export async function withdrawNote(id: string) {
   const { error } = await supabase.rpc('withdraw_league_interest', { p_id: id });
   if (error) throw error;
 }
+
+export async function dismissNote(id: string) {
+  const { error } = await supabase.rpc('dismiss_league_interest', { p_id: id });
+  if (error) throw error;
+}

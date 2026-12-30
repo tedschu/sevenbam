@@ -68,12 +68,43 @@ do $$ begin
     perform public.reply_league_interest((select id from inquiry),'no');
     raise exception 'unauthorized reply';
   exception when raise_exception then if sqlerrm='unauthorized reply' then raise; end if; end;
+  begin
+    perform public.dismiss_league_interest((select id from inquiry));
+    raise exception 'unauthorized dismissal';
+  exception when raise_exception then if sqlerrm='unauthorized dismissal' then raise; end if; end;
+end $$;
+-- The author cannot dismiss either. Withdrawing is their way to remove a note.
+select pg_temp.act_as(outsider) from fixture;
+do $$ begin
+  perform public.dismiss_league_interest((select id from inquiry));
+  raise exception 'author dismissed a note';
+exception when raise_exception then
+  if sqlerrm='author dismissed a note' then raise; end if;
 end $$;
 select pg_temp.act_as(org) from fixture;
 select public.reply_league_interest(id,'Yes, in March.') from public.league_interest_notes() where not sent;
 select pg_temp.act_as(outsider) from fixture;
 do $$ begin
   if not exists(select from public.league_interest_notes() where reply='Yes, in March.') then raise exception 'missing reply'; end if;
+end $$;
+-- Dismissing hides the note from every organizer and leaves the player's copy alone.
+reset role;
+update public.league_members set role='organizer'
+  where league_id=(select league from fixture) and profile_id=(select member from fixture);
+set local role authenticated;
+select pg_temp.act_as(org) from fixture;
+select public.dismiss_league_interest(id) from inquiry;
+do $$ begin
+  if exists(select from public.league_interest_notes()) then raise exception 'dismissed note still listed'; end if;
+end $$;
+select pg_temp.act_as(member) from fixture;
+do $$ begin
+  if exists(select from public.league_interest_notes()) then raise exception 'co-organizer still sees dismissed note'; end if;
+end $$;
+select pg_temp.act_as(outsider) from fixture;
+do $$ begin
+  if not exists(select from public.league_interest_notes() where sent and reply='Yes, in March.')
+    then raise exception 'player lost a dismissed note'; end if;
 end $$;
 select public.withdraw_league_interest(id) from inquiry;
 select public.send_league_interest(league,'Another question') from fixture;

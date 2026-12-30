@@ -7,6 +7,8 @@ create table public.league_interest (
   note text not null check (char_length(note) between 1 and 500 and note ~ '[^[:space:]]'),
   reply text check (char_length(reply) between 1 and 500 and reply ~ '[^[:space:]]'),
   created_at timestamptz not null default now(),
+  -- Hides the note from every organizer. The player still sees it.
+  dismissed_at timestamptz,
   unique (league_id, player_id)
 );
 create index league_interest_player on public.league_interest(player_id);
@@ -32,7 +34,7 @@ language sql stable security definer set search_path = '' as $$
   from public.league_interest n
   join public.leagues l on l.id=n.league_id
   join public.profiles p on p.id=n.player_id
-  where (n.player_id=auth.uid() or public.is_league_organizer(n.league_id))
+  where (n.player_id=auth.uid() or (n.dismissed_at is null and public.is_league_organizer(n.league_id)))
     and p.deleted_at is null and l.archived_at is null and l.is_public
   order by n.created_at desc;
 $$;
@@ -45,6 +47,14 @@ begin
     and l.archived_at is null and l.is_public and public.is_league_organizer(l.id)
     and n.reply is null and p_reply is not null;
   if not found then raise exception 'This note is unavailable or already answered.'; end if;
+end $$;
+
+create function public.dismiss_league_interest(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.league_interest n set dismissed_at=coalesce(n.dismissed_at,now())
+  where n.id=p_id and public.is_league_organizer(n.league_id);
+  if not found then raise exception 'This note is unavailable.'; end if;
 end $$;
 
 create function public.withdraw_league_interest(p_id uuid)
@@ -77,6 +87,8 @@ for each row when (not new.is_public or new.archived_at is not null) execute fun
 
 revoke all on function public.clear_league_interest() from public,anon,authenticated;
 revoke all on function public.send_league_interest(uuid,text), public.league_interest_notes(),
-  public.reply_league_interest(uuid,text), public.withdraw_league_interest(uuid) from public,anon;
+  public.reply_league_interest(uuid,text), public.withdraw_league_interest(uuid),
+  public.dismiss_league_interest(uuid) from public,anon;
 grant execute on function public.send_league_interest(uuid,text), public.league_interest_notes(),
-  public.reply_league_interest(uuid,text), public.withdraw_league_interest(uuid) to authenticated;
+  public.reply_league_interest(uuid,text), public.withdraw_league_interest(uuid),
+  public.dismiss_league_interest(uuid) to authenticated;
