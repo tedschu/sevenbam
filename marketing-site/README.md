@@ -1,12 +1,12 @@
 # marketing-site
 
-The public site at **sevenbam.com**. Plain static HTML — no build step, no
+The public site at **sevenbam.com**. Plain static HTML, no build step, no
 dependencies, no toolchain. Open `index.html` in a browser and what you see is what
 ships.
 
 It is deliberately *not* part of the Expo app. The app is a React Native web export
 deployed to EAS Hosting; this is four HTML files on a CDN. They share a repo because
-the site quotes the app — screenshots, the sign-in link, and the account-deletion
+the site references the app, the sign-in link, and the account-deletion
 wording in `terms.html` and `privacy.html`, which describes what the database
 actually does. When that behaviour changes, the pages describing it should change in
 the same commit.
@@ -24,63 +24,41 @@ one; the custom domain is set in the repo's Settings → Pages instead.
 ## Previewing locally
 
 ```sh
-cd marketing-site && python3 -m http.server 8097
+cd marketing-site && python3 -m http.server 8097 --bind 127.0.0.1
 ```
 
-Then <http://localhost:8097/>. Opening the files over `file://` mostly works but
-relative asset paths and the tour's image swapping are more faithful over HTTP.
+Then open <http://127.0.0.1:8097/>. The homepage uses fictional data, while
+sign-in and getting-started links open the deployed app.
 
 ## Layout
 
-```
-index.html              the one real page
-privacy.html            \  standalone, linked from the footer.
-terms.html               |  Flat .html files because sitemap.xml already
-support.html            /   advertises those exact URLs.
-robots.txt
-sitemap.xml
-assets/
-  logo.png              the mark, used five times on the page
-  screen-browse.png     \
-  screen-matches.png     |  real app screenshots, one per tour tab
-  screen-leagues.png     |
-  screen-rankings.png   /
-```
+- `brand.css` shares the app palette and locally bundled Poppins fonts across
+  all four pages. Keep the font license in `assets/fonts` with those files.
+- `index.html` and `home.css` contain the homepage. Each walkthrough button
+  references its screenshot by ID through `aria-controls`.
+- The six walkthrough images are browser screenshots of the Expo app at
+  390 × 810 CSS pixels and 2× resolution. Use isolated fictional data when
+  recapturing. Check all three selections under each role after updating.
+- `assets/ribbon.svg` uses the hero path from `src/components/kit/ribbon.tsx`.
+- `assets/league-night.jpg` and `assets/at-the-table-organizer.webp` are the generated closing and hero images.
+  `assets/mark.png` is a smaller copy of the existing logo. The older app
+  screenshots are unused.
+- Support, terms and privacy remain standalone HTML pages with fixed URLs
+  in the sitemap.
 
-## Things worth knowing before editing
+The desktop QR code in `assets/iphone-qr.svg` encodes the same URL as the App Store badge.
+If the listing changes, regenerate the QR code and check the decoded destination.
+The calculator multiplies rounded per-registration proceeds by the number of paid registrations.
+A shared registration counts once.
 
-**The images were inlined and are not any more.** `index.html` arrived as 4.2 MB,
-of which 99.4% was base64 — the 424 KB logo alone was embedded five separate times.
-Extracted, the HTML is ~26 KB and the logo downloads once and caches. If you
-regenerate this page from a design tool, extract the images again rather than
-committing a multi-megabyte HTML file.
+The black App Store badge comes from [Apple’s marketing tools](https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us).
+Keep the artwork unchanged. See [Apple’s guidelines](https://developer.apple.com/app-store/marketing/guidelines/).
 
-**The tour's screenshots are matched to their tabs by hand.** The `data-screen`
-attribute on each `.tour-tab` holds a bare filename; the script prepends `assets/`.
-They were mispaired when this site was first produced — every tab showed the
-previous tab's screen — so if you add or reorder tabs, open the images and check,
-rather than trusting their order in the file.
+The homepage emits local `sevenbam:action` events for App Store and web links,
+walkthrough selections and fee estimator opens. No listener sends or persists them.
+Clicks do not measure installs, registrations or payments.
 
-**The tour is four tabs, and that is a decision rather than a gap.** The site as
-first produced had five, but only four real screens were ever captured — the fifth
-image was the login screen, which belongs to no tab and shows the superseded
-"Make connections." tagline. Profile was cut rather than illustrated with a
-stand-in: it is a settings form, and a tour of Browse, Matches, Leagues and
-Rankings is tighter than one whose last stop is a phone number field.
-
-If it ever earns a place back, it needs a real screenshot at roughly 950×1330 in
-`assets/`, a fifth `.tour-tab`, and a fifth dot in `.tour-dots` — the dot count is
-not derived from the tabs, so the two have to be kept in step by hand.
-
-**The logo is a 1024×1024 PNG shown at 44px.** 424 KB for the largest asset on the
-page. Worth resizing, and generating a real favicon, if page weight matters.
-
-**The buttons match the app on purpose.** White fill inside a 1.5px gradient ring,
-not a gradient fill — the app made that choice because a filled gradient forces the
-label dark, and white type over the gradient's `#ffd44d` midpoint is 1.4:1. Keep
-them in step with `GradientButton` in `src/components/button.tsx`.
-
-**The app URL is hardcoded**, about eight times across the five pages. There is no
+**The app URL is hardcoded**, across the four pages. There is no
 build step to interpolate it from, and adding templating for one string would cost
 more than it saves. To move the app to its own subdomain later:
 
@@ -91,4 +69,4 @@ grep -rl 'tschusters-team-mahjong.expo.app' . \
 ```
 
 Note that pointing `app.sevenbam.com` at the Expo deployment needs a paid EAS
-Hosting plan — custom domains are a premium feature, one per project.
+Hosting plan, custom domains are a premium feature, one per project.

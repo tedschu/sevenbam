@@ -1,0 +1,271 @@
+.wrap { width: min(88%, 1200px); margin: auto }
+a { color: inherit; text-decoration: none }
+a:hover, summary:hover, em { color: var(--jade) }
+em { font-style: normal }
+header, footer, nav, .actions, .label, .tour {
+  display: flex; align-items: center; gap: 1rem;
+}
+header, footer { min-height: 96px; justify-content: space-between; font-weight: 600 }
+nav { gap: clamp(1rem,2.5vw,2.5rem); font-size: .94rem }
+.outline { background: var(--ink); color: white; padding: .6rem 1.25rem; gap: .6rem }
+.outline:hover { color: white; background: var(--jade) }
+.hero { display: grid; grid-template-columns: 1.12fr 1fr; gap: 5%; align-items: center; padding: 3vw 0 6vw }
+h1,h2,p,figure { margin: 0 }
+h1,h2 { font-size: min(4.65vw,64px); line-height: 1.1; letter-spacing: -.055em }
+h2 { font-size: clamp(2rem,3.5vw,3rem); text-wrap: balance }
+.demo h2 em { display: block }
+p { color: var(--muted); line-height: 1.65 }
+.label { color: var(--jade); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 1rem }
+.label i { width: 46px; height: 5px; border-radius: 6px; background: var(--spectrum) }
+.intro { margin: 1.5rem 0 1.75rem; font-size: clamp(1rem,1.3vw,1.12rem); max-width: 29em }
+.actions { gap: 1rem 1.5rem; flex-wrap: wrap; font-size: .92rem }
+.tour { font-weight: 600; gap: .5rem; color: var(--jade) }
+.photo { display: block; width: 100%; aspect-ratio: 1.2; height: auto; object-fit: cover; border-radius: 32px }
+#organizers, #players, #faq { padding-block: clamp(2.25rem,4vw,4rem) }
+#players, .tools { background: white }
+.demo, .questions { display: grid; grid-template-columns: 1fr 1fr; gap: 7%; align-items: center }
+.demo { max-width: 1050px }
+#players .copy { order: 1 }
+.steps { margin-top: 2rem; display: grid; gap: .55rem }
+.steps button {
+  text-align: left; font: inherit; cursor: pointer; border-radius: 22px;
+  padding: 1rem 1.25rem; background: none; color: var(--ink); border: 1px solid var(--line);
+}
+.steps button[aria-pressed=true] { background: white; box-shadow: 0 8px 24px #141a2e0d }
+.steps strong { font-size: 1.06rem; display: flex; justify-content: space-between; align-items: center }
+.steps strong::after { content: '→'; color: var(--jade) }
+#players .steps [aria-pressed=false] strong::after { content: "←" }
+.steps button:hover strong, .steps [aria-pressed=true] strong { color: var(--jade) }
+.steps [aria-pressed=true] strong::after { content: ''; width: 32px; height: 5px; border-radius: 6px; background: var(--spectrum) }
+.steps span { display: block; font-size: .94rem; color: var(--muted); margin-top: .4rem }
+.steps [aria-pressed=false] span { display: none }
+figure { position: relative; text-align: center; isolation: isolate }
+figure::before { content: ''; position: absolute; inset: 0 -5%; background: url(assets/ribbon.svg) center / contain no-repeat; z-index: -1 }
+figure img { width: min(100%,320px); height: auto; border-radius: 30px; border: 5px solid white; box-shadow: 0 14px 34px #141a2e20 }
+figcaption small { font-size: .78rem; display: block; color: var(--muted); margin-top: .65rem }
+.questions { align-items: start; margin-top: 1.5rem; row-gap: 0 }
+#faq .wrap { max-width: 1050px }
+.questions details { padding-block: 1rem }
+details { border-bottom: 1px solid var(--line); padding: 1.3rem 0 }
+summary { font-size: 1.05rem; font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: .5rem }
+summary::-webkit-details-marker { display: none }
+summary::after { content: '+'; color: var(--jade) }
+details[open] summary::after { content: '−' }
+details p { margin-top: .65rem }
+#faq a { text-decoration: underline }
+@media (max-width: 1000px) {
+  .wrap { width: 92% }
+  .actions { gap: 1rem; font-size: .88rem }
+  nav { gap: 1.4rem }
+  .hero { padding-block: 3rem }
+}
+@media (max-width: 800px) {
+  .wrap { width: 89%; max-width: 560px }
+  nav { display: none }
+  header { min-height: 76px }
+  .brand { font-size: 1.18rem }
+  .brand img { width: 36px; height: 36px }
+  .outline { padding: .45rem .9rem; font-size: .9rem }
+  .hero, .questions, .demo { grid-template-columns: 1fr; gap: 1.5rem }
+  .questions { gap: 0 }
+  .hero { padding: 1.5rem 0 2.25rem }
+  h1 { font-size: min(8.5vw,3.35rem) }
+  .intro { margin: 1.2rem 0 1.5rem }
+  .actions .button { padding: .8rem 1rem; gap: .6rem }
+  .photo { aspect-ratio: 1.35; border-radius: 22px }
+  #players .copy { order: 0 }
+}
+.download img { display: block; width: auto }
+
+.tools, #payments, .closing { padding-block: clamp(2.25rem,4vw,4rem) }
+.tools .wrap, #payments .wrap { max-width: 1050px }
+.tools h2 { font-size: clamp(1.75rem,3vw,2.5rem) }
+.features { counter-reset: setup; display: grid; grid-template-columns: repeat(3,1fr); gap: 3rem; margin-top: 2rem }
+.features > div { counter-increment: setup }
+.features h3::before { content: counter(setup) ". "; color: var(--jade) }
+.features h3 { font-size: 1.1rem; margin: 0 0 .5rem; letter-spacing: -.025em }
+.features p { font-size: .96rem }
+@media(max-width:800px) {
+  .features { grid-template-columns: 1fr; gap: 1.5rem }
+  .tools .wrap, #payments .wrap, #faq .wrap { max-width: 560px }
+}
+.fees { margin-top: 2rem; padding: 1.25rem 1.5rem; border-radius: 20px; background: var(--paper); border: 0 }
+.fees strong { color: var(--ink) }
+.fees p { max-width: 76ch }
+.amount { display: flex; align-items: center }
+.estimate { margin: 1.4rem 0 1rem; gap: 1rem; font-weight: 600 }
+.amount { background: white; border: 1px solid #9ca4b3; border-radius: 12px; padding: .5rem .85rem; gap: .35rem }
+.amount:focus-within { outline: 2px solid var(--jade) }
+.amount input { font: inherit; border: none; outline: none; color: var(--ink) }
+#estimate-note { font-size: .8rem; margin-top: 1rem }
+#price-error, #count-error, #range-error { color: #b42318 }
+@media(max-width:800px) {
+  .fees { padding: 1rem }
+  .estimate { gap: .75rem }
+}
+.menu, .mobile-link { display: none }
+.features svg {
+  width: 50px; height: 50px; padding: 12px; margin-bottom: .75rem;
+  border-radius: 15px; background: #def6ef; stroke: var(--jade); fill: none;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.features > div:nth-child(2) svg { background: #eeebff; stroke: #5a48db }
+.features > div:last-child svg { background: #fff3c4; stroke: #8a4300 }
+#payments { background: var(--ink) }
+#payments h2 { color: white }
+#payments h2 em, #payments .label { color: #66d3b6 }
+.payment-intro, .closing .wrap { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6% }
+.payment-intro p:not(.label) { color: #e7e9ee }
+.payment-intro p + p { margin-top: .75rem }
+.payment-intro em { display: block }
+.fees:not([open]) { background: #ffffff0c; border: 1px solid #ffffff40; color: white }
+.fees:not([open]) summary::after, .fees:not([open]) summary:hover { color: #66d3b6 }
+.closing { background: white }
+.closing img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; border-radius: 28px }
+.closing p { margin: 1.25rem 0 1.75rem; max-width: 29em }
+.closing .button { background: var(--ink); color: white }
+.closing .button:hover { background: var(--jade) }
+@media (max-width: 800px) {
+  html { scroll-padding-top: 72px }
+  header.wrap {
+    position: sticky; top: 0; z-index: 5; min-height: 66px; gap: .45rem;
+    width: 100%; max-width: none; padding-inline: max(5.5%, (100% - 560px)/2);
+    background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  header .outline { margin-left: auto }
+  header.past-download .outline { display: none }
+  nav .mobile-link { display: block }
+  [data-device="iphone"] header.past-download .iphone,
+  html:not([data-device="iphone"]) header.past-download .browser {
+    display: flex; margin-left: auto; padding: .6rem .8rem; font-size: .8rem;
+    white-space: nowrap; background: var(--ink); color: white;
+  }
+
+  .menu { display: grid; place-items: center; order: 1; border: none; background: none; color: var(--ink); padding: 0; width: 42px; height: 44px; cursor: pointer }
+  .menu[aria-expanded=true] + nav {
+    position: absolute; z-index: 2; top: 100%; left: 0; right: 0; display: grid; gap: 0;
+    background: white; border-radius: 20px; padding: .6rem; box-shadow: 0 12px 32px #141a2e26;
+  }
+  nav a { padding: .8rem 1rem }
+  .payment-intro, .closing .wrap { grid-template-columns: 1fr; gap: 1.5rem }
+  .closing img { border-radius: 20px }
+  .features > div { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem }
+  .features svg { grid-row: span 2 }
+  .actions { gap: 1.15rem }
+}
+@media (max-width: 385px) {
+  header .brand { font-size: 1rem; gap: .4rem }
+  header .outline span { display: none }
+  .download img { height: 45px }
+}
+.fees a { text-decoration: underline; color: var(--jade) }
+.estimate label { display: grid; gap: .4rem; font-size: .92rem }
+.amount input { width: 100%; min-width: 0; font-size: 1rem }
+.estimate { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; max-width: 34rem }
+@media (max-width:800px) {
+  .questions summary { font-size: 1rem }
+  .questions details { padding-block: .8rem }
+  .features { margin-top: 1.4rem; gap: 1rem }
+  .features h3 { margin-bottom: .2rem; font-size: 1rem }
+  .features p { font-size: .9rem }
+}
+@media (max-width:480px) {
+  .estimate label { font-size: .82rem }
+  .results caption { font-size: 1rem }
+}
+
+/* Keep the main action first, with a browser option on iPhone. */
+.hero-links, .install, .resources { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem }
+.hero-links, .web-option { font-size: .94rem; font-weight: 600 }
+.hero .button { background: var(--ink); color: white }
+.hero .button:hover { background: var(--jade) }
+.install { flex-basis: 100%; gap: 1rem }
+.qr img { display: block; border-radius: 10px }
+.install p { font-size: .8rem; margin-bottom: .7rem }
+.web-option { color: var(--jade) }
+html:not([data-device="iphone"]) .iphone,
+[data-device="iphone"] .start,
+[data-device="iphone"] .qr,
+[data-device="web"] .install,
+[data-device]:not([data-device="desktop"]) .desktop-only,
+[data-device="desktop"] .start .browser { display: none }
+[data-device="iphone"] .install { order: -1; flex-basis: auto }
+[data-device="iphone"] .download img { height: 50px }
+[data-device="iphone"] .web-option { flex-basis: 100% }
+@media (max-width: 1000px) {
+  .hero-links { font-size: .86rem; gap: 1rem }
+  .hero .start { padding: .75rem 1rem }
+}
+@media (max-width: 800px) {
+  [data-device="desktop"] .install { display: none }
+  .hero-links { gap: .9rem; font-size: .84rem }
+  .hero-links .tour, .web-option { display: inline-flex; align-items: center; min-height: 42px }
+  .hero-links .web-option { margin-top: -.5rem; font-size: .85rem }
+}
+@media (max-width: 385px) {
+  [data-device="iphone"] .download img { height: 42px }
+  .hero-links { font-size: .76rem; gap: .72rem }
+  .hero .start { padding: .75rem .7rem }
+  header.wrap { gap: .2rem }
+  header.past-download .button.mobile-link { padding: .55rem; font-size: .72rem }
+}
+
+/* Mobile tours keep the selector above the image and the explanation below it. */
+.steps b, .slide-copy, .slide-dots { display: none }
+figure { touch-action: pan-y pinch-zoom }
+@media (max-width: 800px) {
+  .demo { gap: 1rem }
+  .demo h2 { font-size: clamp(1.65rem,7vw,2.1rem) }
+  .demo h2 em { display: inline }
+  .demo .label { margin-bottom: .55rem }
+  .steps {
+    display: grid; grid-template-columns: repeat(3,1fr); padding: 4px;
+    margin-top: 1rem; background: var(--line); gap: 0; border-radius: 24px;
+  }
+  .steps button { padding: .4rem .1rem; min-height: 40px; text-align: center; border: 0 }
+  .steps button[aria-pressed=true] { color: var(--jade) }
+  .steps strong, .steps span { display: none }
+  .steps b { display: inline; font-size: clamp(.72rem,3.2vw,.9rem); font-weight: 600 }
+  figure img:not([hidden]) { display: block; margin: auto; width: min(100%, 276px, clamp(215px, 29svh, 276px)); border-radius: 24px }
+  figure::before { inset: 0 -4% 22% }
+  .slide-dots { display: flex; justify-content: center; gap: 6px; margin: 1rem 0 .7rem }
+  .slide-dots i { width: 7px; height: 7px; background: #a4abba; border-radius: 6px }
+  .slide-dots .selected { width: 23px; background: var(--jade) }
+  .slide-copy { display: grid; gap: .3rem; color: var(--muted); font-size: .9rem; max-width: 26rem; margin: auto }
+  .slide-copy strong { font-size: 1rem; color: var(--ink) }
+}
+
+/* Compare proceeds first, then review the cost per registration. */
+.results {
+  width: 100%; table-layout: fixed; border-spacing: 0; border-radius: 16px;
+  background: white; font-size: .94rem; text-align: right; font-variant-numeric: tabular-nums;
+}
+.results caption { text-align: left; font-weight: 700; font-size: 1.15rem; margin-bottom: .65rem }
+.results :is(td, th) { padding: .65rem 1rem; overflow-wrap: anywhere; vertical-align: middle }
+.results th { font-weight: 600 }
+.results th:first-child { text-align: left }
+.results .proceeds { background: #def6ef; color: #0b645a }
+.proceeds td { font-weight: 700; font-size: clamp(1.35rem,2.5vw,1.9rem); letter-spacing: -.04em }
+.results tbody tr:last-child > * { border-top: 1px solid var(--line) }
+.breakdown { font-size: .94rem; margin-top: 1.2rem }
+@media (max-width: 600px) {
+  .results { font-size: clamp(.72rem,3.25vw,.88rem) }
+  .results :is(td, th) { padding: .6rem .35rem }
+  .results th:first-child { width: 30% }
+  .results .proceeds td { font-size: clamp(.88rem,4.2vw,1.3rem) }
+  .breakdown { font-size: .88rem }
+  .fees summary { font-size: .98rem }
+}
+
+footer.wrap { position: relative; padding-block: 2rem; flex-wrap: wrap; gap: 1.5rem; font-size: .91rem }
+footer::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0;
+  height: 3px; border-radius: 2px; background: var(--spectrum);
+}
+.identity p, footer small { font-size: .82rem; color: var(--muted); font-weight: 400 }
+.identity p { margin-top: .5rem }
+.resources a { padding-block: .6rem }
+@media (max-width: 800px) {
+  footer.wrap { flex-direction: column; align-items: flex-start; gap: .8rem }
+  .resources { gap: .4rem 1rem; font-size: .85rem }
+}

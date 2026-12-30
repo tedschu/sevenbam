@@ -32,8 +32,10 @@ import {
   formatWhen,
   hasFinished,
   isSeated,
+  leaveMatch,
   type Match,
 } from '@/lib/matches';
+import { seatExit } from '@/lib/seat-exit';
 import { supabase } from '@/lib/supabase';
 import { fetchMyLeagues, type MyLeague } from '@/lib/leagues';
 
@@ -47,6 +49,7 @@ function MatchActions({
   now,
   attendance,
   onRsvp,
+  onLeave,
   onAddToCalendar,
   onEditMeetup,
   onEnterScores,
@@ -59,6 +62,7 @@ function MatchActions({
   now: number;
   attendance: SessionAttendance | null | undefined;
   onRsvp: (status: Availability) => void;
+  onLeave: () => void;
   onAddToCalendar: () => void;
   onEditMeetup?: () => void;
   onEnterScores: () => void;
@@ -126,6 +130,8 @@ function MatchActions({
           onGoing={() => onRsvp('in')}
           onAway={() => onRsvp('out')}
         />
+      ) : seatExit(attendance, { seated: isSeated(match, userId), isHost, finished: isPast }) === 'leave' ? (
+        <Button variant="plain" label="Release my seat" busy={leaving} onPress={onLeave} />
       ) : null}
     </View>
   );
@@ -313,12 +319,35 @@ export default function MatchesScreen() {
     }
   };
 
+  /** Outside substitutes have no attendance record, so they leave the table directly. */
+  const leaveSeat = async (match: Match) => {
+    if (!userId) return;
+
+    setLeavingMatchId(match.id);
+    try {
+      await leaveMatch(match.id, userId);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not release your seat.');
+    } finally {
+      setLeavingMatchId(null);
+    }
+  };
+
   const editMeetupFor = (item: Match) =>
     item.session_id && item.league_id && organizedLeagues.some((league) => league.id === item.league_id && !league.archived_at)
       ? () => router.navigate({ pathname: '/leagues', params: { editLeague: item.league_id!, editMeetup: item.session_id! } })
       : undefined;
 
-  const rowFor = (item: Match) => (
+  const rowFor = (item: Match) => {
+    const itemAttendance = attendance && attendance[item.session_id ?? ''];
+    const exit = seatExit(itemAttendance, {
+      seated: isSeated(item, userId ?? ''),
+      isHost: item.host_id === userId,
+      finished: hasFinished(item, loadedAt),
+    });
+
+    return (
     <MatchCard
       key={item.id}
       isLeagueOrganizer={organizedLeagues.some((league) => league.id === item.league_id)}
@@ -340,22 +369,24 @@ export default function MatchesScreen() {
           sentToCalendar={calendarSent.has(item.id)}
           leaving={leavingMatchId === item.id}
           now={loadedAt}
-          attendance={item.session_id ? attendance && attendance[item.session_id] : undefined}
+          attendance={itemAttendance}
           onRsvp={(status) => rsvp(item, status)}
+          onLeave={() => leaveSeat(item)}
           onAddToCalendar={() => sendToCalendar(item)}
           onEditMeetup={editMeetupFor(item)}
           onEnterScores={() => setScoringMatchId(item.id)}
         />
       }
       detailAction={
-        item.session_id && attendance?.[item.session_id] && isSeated(item, userId ?? '') && !hasFinished(item, loadedAt) ? (
+        exit ? (
           <Button variant="plain" busy={leavingMatchId === item.id}
-            label={attendance[item.session_id].isRegular && attendance[item.session_id].mine !== 'out' ? "Can't make it" : "Release my seat"}
-            onPress={() => rsvp(item, 'out')} />
+            label={exit === 'decline' ? "Can't make it" : 'Release my seat'}
+            onPress={() => (exit === 'leave' ? leaveSeat(item) : rsvp(item, 'out'))} />
         ) : undefined
       }
     />
-  );
+    );
+  };
 
   return (
     <>
