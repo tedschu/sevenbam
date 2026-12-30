@@ -409,8 +409,7 @@ export default function ProfileScreen() {
           <Text style={[text.bodyStrong, { color: pillTones.soon.fg }]}>Finish setting up</Text>
           <Text style={[text.meta, { color: colors.inkMuted }]}>
             Add your name so the group knows who is at the table — without it you
-            show up as an unnamed player on match cards and the leaderboard. Adding
-            your town is optional, and lets Browse show you the closest games first.
+            show up as an unnamed player on league rosters and in the standings.
           </Text>
         </Card>
       ) : null}
@@ -420,7 +419,7 @@ export default function ProfileScreen() {
         value={draft.name}
         onChangeText={set('name')}
         placeholder="What the group calls you"
-        hint="Shown on match cards and the leaderboard."
+        hint="Shown on league rosters and in the standings."
       />
 
       <PlaceAutocompleteInput
@@ -442,7 +441,7 @@ export default function ProfileScreen() {
           fetchPlaceDetails(suggestion.placeId).then(({ location }) => setHome(location));
         }}
         placeholder="Where you play from"
-        hint="Worth adding — pick a suggestion and Browse will show you the closest tables first."
+        hint="Optional. Select your town from the suggestions."
         kind="city"
       />
 
@@ -484,31 +483,13 @@ export default function ProfileScreen() {
         keyboardType="phone-pad"
       />
 
-      {/* Said before it happens, not discovered afterwards. Hosting a match
-          hands your email to strangers who join it, which is a fair trade for
-          being reachable but not one to make on somebody's behalf silently.
-          Placed under the contact fields, where the question arises. */}
       <Disclosure
         title="Who can see this"
-        summary="Your email is shared with players who join your matches. Tap to read how.">
+        summary="Learn how organizers and players can contact you.">
         <Text style={[text.caption, { color: colors.inkMuted }]}>
-          When you host a match, everyone who takes a seat can see your email
-          address — and your phone number if you have given one — so they can
-          reach you. The same goes for members of a league you organize.
-        </Text>
-        {/* The other direction, added when hosts got the ability to write to
-            their players. Worth its own sentence: it is the one case where
-            somebody else can see your address without you choosing to host
-            anything. */}
-        <Text style={[text.caption, { color: colors.inkMuted }]}>
-          It also works the other way. When you join a match or a league, your
-          email address is visible to whoever runs it, so they can send you
-          updates — a change of venue, or a game called off. Other players
-          never see it: group messages are sent blind.
-        </Text>
-        <Text style={[text.caption, { color: colors.inkMuted }]}>
-          Nobody else sees either detail. They are never shown in Browse, on
-          the leaderboard, or to people who have not joined.
+          League organizers can see the email address of each member. Members can see
+          organizer contact details, including a phone number if provided. Players at a
+          table can see contact details for the person running it.
         </Text>
         {/* Where the question "and how do I get it back" belongs — beside the
             answer to "who has it", rather than only next to the button at the
@@ -550,15 +531,15 @@ export default function ProfileScreen() {
         <SectionHeader title="Email alerts" />
         <Card gap={16}>
           <AlertRow
-            label="Games and substitute updates"
-            detail="Full games, substitute availability, openings and seat confirmations."
+            label="Table and substitute updates"
+            detail="Full tables, substitute openings and seat confirmations."
             value={alerts.game_is_on}
             onValueChange={setAlert('game_is_on')}
           />
           <View style={{ height: 1, backgroundColor: colors.divider }} />
           <AlertRow
             label="When somebody drops out"
-            detail="Someone can't make a game you are in, and a seat has opened up."
+            detail="A seat opens at your table."
             value={alerts.someone_drops_out}
             onValueChange={setAlert('someone_drops_out')}
           />
@@ -644,7 +625,7 @@ export default function ProfileScreen() {
               deleted, and you will not be able to sign in again.
             </Text>
             <Text style={[text.caption, { color: colors.inkMuted }]}>
-              Games you have already played stay on the leaderboard, listed
+              Games you have already played stay in the standings, listed
               under a generated name instead of yours. They are part of the
               record for everyone who played at those tables, so they are not
               removed.

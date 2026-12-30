@@ -373,7 +373,7 @@ export function TablePlacement({
 
       {draft.length !== occupied.length && <Text style={[text.meta, { color: colors.inkMuted }]}>Empty tables disappear on save. Remaining tables are numbered in order.</Text>}
       {posted && <Text style={[text.meta, { color: colors.ink }]}>Saving closes private pool posts. You can repost after saving.</Text>}
-      {before.some(t => t.needs_sub) && <Text style={[text.meta, { color: colors.ink }]}>Saving publishes all remaining openings to Browse while recruiting is active.</Text>}
+      {before.some(t => t.needs_sub) && <Text style={[text.meta, { color: colors.ink }]}>Saving publishes all remaining openings to Find a League while recruiting is active.</Text>}
       {incomplete && <Text style={[text.meta, { color: colors.danger }]}>Full tables only. Fill each table or cancel and reshuffle with another rule.</Text>}
       {error ? <Text style={[text.meta, { color: colors.danger }]}>{error}</Text> : null}
 

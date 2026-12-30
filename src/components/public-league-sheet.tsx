@@ -11,7 +11,7 @@ import { canMap, openMap } from '@/lib/maps';
 import { formatFullWhen } from '@/lib/matches';
 
 /**
- * A public league, opened from its card in Browse.
+ * A public league, opened from its card in Find a League.
  *
  * Answers the question the card cannot: where the next meetup actually is, and what
  * joining a league gets you — which is not a seat, because league seats come from a
@@ -107,7 +107,7 @@ export function PublicLeagueSheet({
         ) : (
           <Text style={[text.meta, { color: colors.inkMuted }]}>
             Nothing on the calendar yet. The organizer sets the meetups, and they show
-            up in My Matches once the tables are drawn.
+            up in Schedule once the tables are drawn.
           </Text>
         )}
       </SheetSection>

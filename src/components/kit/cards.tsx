@@ -88,7 +88,7 @@ export function CardHeading({
 }
 
 /**
- * Browse's lead card: a table one player short.
+ * Find a League's lead card: a table one player short.
  *
  * The seat well says how full the table is twice over — as circles and as words —
  * and the dashed coral circle does the same thing as the button under it, because
@@ -166,7 +166,7 @@ export function NeedsSubCard({
   );
 }
 
-/** A league, on Browse and on the Leagues list. */
+/** A league, on Find a League and on the Leagues list. */
 export function LeagueRowCard({
   name,
   status,
@@ -181,10 +181,10 @@ export function LeagueRowCard({
   status?: string;
   meta: string;
   onPress: () => void;
-  /** The tighter row the empty Browse screen uses under "Meanwhile". */
+  /** The tighter row the empty Find a League screen uses under "Meanwhile". */
   compact?: boolean;
   /**
-   * The screen's own control — Browse's Join. A sibling of the pressable row
+   * The screen's own control — Find a League's Join. A sibling of the pressable row
    * rather than a child, so tapping the card cannot also mean tapping Join; on
    * web a click bubbles to every handler above it.
    */
@@ -252,7 +252,7 @@ export function LeagueRowCard({
 }
 
 /**
- * A match on My Matches.
+ * A match on Schedule.
  *
  * The footer carries who is playing on the left and the actions on the right.
  * Empty seats are only drawn on matches the viewer hosts: on somebody else's
@@ -475,7 +475,7 @@ export function MeetupCard({
                 chipFg: pillTones.draw.fg,
                 term: drawLabel,
                 body:
-                  'deals everyone coming into tables of four and adds each table to their My Matches. ' +
+                  'deals everyone coming into tables of four and adds each table to Schedule. ' +
                   "It locks once a table is played, so scores can't be erased.",
               },
               {
@@ -485,7 +485,7 @@ export function MeetupCard({
                 chipBorder: true,
                 term: 'Ask subs',
                 body:
-                  "lists this meetup's empty seats in Browse for players outside the league. Tap again to stop.",
+                  "lists this meetup's empty seats in Find a League for players outside the league. Tap again to stop.",
               },
             ]}
           />
@@ -495,7 +495,7 @@ export function MeetupCard({
   );
 }
 
-/** What Browse shows instead of "Needs you" when nothing nearby has a seat. */
+/** What Find a League shows instead of "Needs you" when nothing nearby has a seat. */
 export function NoOpenSeatsCard({
   radiusLabel,
   nextRadiusLabel,

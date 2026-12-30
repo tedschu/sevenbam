@@ -385,6 +385,7 @@ Deno.serve(async () => {
   const { data, error } = await supabase
     .from('pending_notifications')
     .select('*')
+    .not('session_id', 'is', null)
     .order('created_at')
     .limit(BatchSize);
 

@@ -96,7 +96,7 @@ export function pillsFor(match: Match, standing: Standing, now: number | undefin
 
   switch (standing) {
     case 'hosting':
-      pills.push({ label: 'Hosting', tone: 'hosting' });
+      pills.push({ label: 'Table host', tone: 'hosting' });
       break;
     case 'seated':
       pills.push({ label: "You're in", tone: 'you' });
@@ -127,7 +127,7 @@ export function metaFor(match: Match, distance?: number | null) {
         match.table_number ? `Table ${match.table_number}` : null,
         formatTimeOfDay(at, match.time_zone),
       ]
-    : [match.league?.name, match.league_id ? (match.open_to_guests ? 'Open to everyone' : 'Members only') : 'Single match', formatWhen(match.date_time, match.time_zone)];
+    : [match.league?.name ?? 'League table', formatWhen(match.date_time, match.time_zone)];
 
   if (typeof distance === 'number') parts.push(formatMiles(distance));
 
@@ -145,7 +145,6 @@ export function MatchCard({
   action,
   distance,
   now,
-  onEdit,
   isLeagueOrganizer,
   onEditMeetup,
   detailAction,
@@ -171,11 +170,6 @@ export function MatchCard({
    * aimed at somebody scanning tables they have not seen before.
    */
   now?: number;
-  /**
-   * Opens the screen's edit sheet on this match. Given by screens that own one;
-   * the detail sheet shows the control only to the host.
-   */
-  onEdit?: () => void;
   isLeagueOrganizer: boolean;
   onEditMeetup?: () => void;
   /**
@@ -201,11 +195,6 @@ export function MatchCard({
    * another is being dismissed drops the new one on iOS, which would read as the
    * Edit button doing nothing at all.
    */
-  const requestEdit = () => {
-    setShowDetail(false);
-    requestAnimationFrame(() => onEdit?.());
-  };
-
   const requestMeetupEdit = () => {
     setShowDetail(false);
     requestAnimationFrame(() => onEditMeetup?.());
@@ -225,7 +214,7 @@ export function MatchCard({
       <Pressable
         onPress={() => setShowDetail(true)}
         accessibilityRole="button"
-        accessibilityLabel={`${match.location}, ${formatWhen(match.date_time, match.time_zone)}. ${taken} of ${SEATS_PER_MATCH} seats taken. Open match details.`}
+        accessibilityLabel={`${match.location}, ${formatWhen(match.date_time, match.time_zone)}. ${taken} of ${SEATS_PER_MATCH} seats taken. Open table details.`}
         style={({ pressed }) => [{ gap: 3 }, pressed && { opacity: 0.7 }]}>
         <CardHeading
           date={new Date(match.date_time)}
@@ -270,7 +259,6 @@ export function MatchCard({
           distance={distance}
           visible
           onClose={() => setShowDetail(false)}
-          onEdit={onEdit ? requestEdit : undefined}
           isLeagueOrganizer={isLeagueOrganizer}
           onEditMeetup={onEditMeetup ? requestMeetupEdit : undefined}
           action={detailAction}

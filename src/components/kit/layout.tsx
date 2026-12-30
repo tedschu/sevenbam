@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import {
+  useWindowDimensions,
   type ImageSourcePropType,
   Pressable,
   type RefreshControlProps,
@@ -545,6 +546,8 @@ export function TabBarButton({
   badge?: boolean;
   unread?: number;
 }) {
+  const { width } = useWindowDimensions();
+  const compact = width < 380;
   const color = isFocused ? colors.link : colors.inkMuted;
 
   return (
@@ -555,7 +558,7 @@ export function TabBarButton({
       // Announced as well as drawn: a coloured dot says nothing to a screen
       // reader, and this one is the only prompt some members get.
       accessibilityLabel={unread ? `${label}, ${unread} ${unread === 1 ? 'meetup' : 'meetups'} with unread updates` : badge ? `${label} — setup needed` : label}
-      style={{ flex: 1, alignItems: 'center', gap: 3 }}>
+      style={{ flex: icon === 'search' ? 1.22 : icon === 'trophy' ? 1.1 : 1, alignItems: 'center', gap: 3 }}>
       {isFocused ? (
         <LinearGradient
           colors={[...brandGradient.short]}
@@ -592,7 +595,7 @@ export function TabBarButton({
           />
         ) : null}
       </View>
-      <Text numberOfLines={1} style={[isFocused ? text.tabActive : text.tab, { color }]}>
+      <Text adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={[isFocused ? text.tabActive : text.tab, { color, fontSize: compact ? (width < 350 ? 9 : 10) : 11, letterSpacing: -0.2 }]}>
         {label}
       </Text>
     </Pressable>

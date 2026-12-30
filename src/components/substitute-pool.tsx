@@ -99,7 +99,7 @@ export function SubstitutePool({
             <>
               <ThemedText type="small">
                 You’ll lose your place immediately. {published
-                  ? 'A published seat may reopen on Browse.'
+                  ? 'A published seat may reopen on Find a League.'
                   : 'If you claimed a pool post, it may reopen for other league substitutes.'}
               </ThemedText>
               <Button label="Confirm release" variant="outline" disabled={busy} onPress={() => run('release')} />
@@ -136,7 +136,7 @@ export function SubstitutePool({
           {tables.length > 0 && !published && (
             <ThemedText type="small">
               {available.length ? 'Seat an available league substitute first, or offer a seat privately to the pool.'
-                : 'Offer seats to your league pool first. Posting here never lists a seat on Browse.'}
+                : 'Offer seats to your league pool first. Posting here never lists a seat on Find a League.'}
             </ThemedText>
           )}
           {available.map(person => (
@@ -196,11 +196,11 @@ export function SubstitutePool({
           )}
           {posted.length ? (
             <ThemedText type="small" style={{ color: colors.inkMuted }}>
-              Close pool posts before publishing to Browse. Reshuffling closes posts and keeps confirmed subs.
+              Close pool posts before publishing to Find a League. Reshuffling closes posts and keeps confirmed subs.
             </ThemedText>
           ) : (published || tables.length > 0) && !selected ? (
             <Button variant="plain" disabled={busy} onPress={onPublic}
-              label={published ? 'Stop public recruiting' : 'Review public Browse option'} />
+              label={published ? 'Stop public recruiting' : 'Review public listing'} />
           ) : null}
         </>
       )}

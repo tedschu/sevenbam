@@ -52,8 +52,8 @@ export function ProfileSetupBanner() {
             Add your name to finish setting up
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Until you do, other players see you as an unnamed player on match cards
-            and the leaderboard.
+            Until you do, other players see you as an unnamed player on league rosters
+            and in the standings.
           </ThemedText>
         </View>
         {/* Points at the tap rather than repeating it as a second control: the
