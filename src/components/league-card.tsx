@@ -20,7 +20,7 @@ export function LeagueCard({
   distance,
   now,
   busy,
-  onJoin,
+  onJoin, noteSent, onSent,
 }: {
   league: PublicLeague;
   /** Miles to the next meetup, when both ends have coordinates. */
@@ -29,6 +29,8 @@ export function LeagueCard({
   now?: number;
   busy: boolean;
   onJoin: () => void;
+  noteSent: boolean;
+  onSent: () => void;
 }) {
   const [showDetail, setShowDetail] = useState(false);
   const full = league.seats_left !== null && league.seats_left <= 0;
@@ -72,21 +74,16 @@ export function LeagueCard({
         name={league.name}
         status={status}
         meta={meta}
-        muted={full}
+        muted={false}
         onPress={() => setShowDetail(true)}
-        /* Nothing to press once you are in or once it is full. Joining is the one
-           action here; the seats you play are dealt by the league's draw later. */
-        action={
-          league.is_member || full ? null : (
-            <Button variant="outline" size="md" label="Join league" onPress={() => setShowDetail(true)} busy={busy} />
-          )
-        }
+        action={<Button variant="outline" size="md" label={noteSent ? 'Note sent' : full ? 'Send a note' : 'View league'} onPress={() => setShowDetail(true)} busy={busy} />}
       />
 
       <PublicLeagueSheet
         league={league}
         distance={distance}
         visible={showDetail}
+        noteSent={noteSent} onSent={onSent}
         busy={busy}
         onClose={() => setShowDetail(false)}
         onJoin={() => {
