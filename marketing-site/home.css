@@ -77,8 +77,8 @@ details p { margin-top: .65rem }
 }
 .download img { display: block; width: auto }
 
-.tools, #payments, .closing { padding-block: clamp(2.25rem,4vw,4rem) }
-.tools .wrap, #payments .wrap { max-width: 1050px }
+.tools, .closing { padding-block: clamp(2.25rem,4vw,4rem) }
+.tools .wrap { max-width: 1050px }
 .tools h2 { font-size: clamp(1.75rem,3vw,2.5rem) }
 .features { counter-reset: setup; display: grid; grid-template-columns: repeat(3,1fr); gap: 3rem; margin-top: 2rem }
 .features > div { counter-increment: setup }
@@ -87,21 +87,7 @@ details p { margin-top: .65rem }
 .features p { font-size: .96rem }
 @media(max-width:800px) {
   .features { grid-template-columns: 1fr; gap: 1.5rem }
-  .tools .wrap, #payments .wrap, #faq .wrap { max-width: 560px }
-}
-.fees { margin-top: 2rem; padding: 1.25rem 1.5rem; border-radius: 20px; background: var(--paper); border: 0 }
-.fees strong { color: var(--ink) }
-.fees p { max-width: 76ch }
-.amount { display: flex; align-items: center }
-.estimate { margin: 1.4rem 0 1rem; gap: 1rem; font-weight: 600 }
-.amount { background: white; border: 1px solid #9ca4b3; border-radius: 12px; padding: .5rem .85rem; gap: .35rem }
-.amount:focus-within { outline: 2px solid var(--jade) }
-.amount input { font: inherit; border: none; outline: none; color: var(--ink) }
-#estimate-note { font-size: .8rem; margin-top: 1rem }
-#price-error, #count-error, #range-error { color: #b42318 }
-@media(max-width:800px) {
-  .fees { padding: 1rem }
-  .estimate { gap: .75rem }
+  .tools .wrap, #faq .wrap { max-width: 560px }
 }
 .menu, .mobile-link { display: none }
 .features svg {
@@ -111,15 +97,7 @@ details p { margin-top: .65rem }
 }
 .features > div:nth-child(2) svg { background: #eeebff; stroke: #5a48db }
 .features > div:last-child svg { background: #fff3c4; stroke: #8a4300 }
-#payments { background: var(--ink) }
-#payments h2 { color: white }
-#payments h2 em, #payments .label { color: #66d3b6 }
-.payment-intro, .closing .wrap { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6% }
-.payment-intro p:not(.label) { color: #e7e9ee }
-.payment-intro p + p { margin-top: .75rem }
-.payment-intro em { display: block }
-.fees:not([open]) { background: #ffffff0c; border: 1px solid #ffffff40; color: white }
-.fees:not([open]) summary::after, .fees:not([open]) summary:hover { color: #66d3b6 }
+.closing .wrap { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6% }
 .closing { background: white }
 .closing img { width: 100%; height: auto; aspect-ratio: 1.5; object-fit: cover; border-radius: 28px }
 .closing p { margin: 1.25rem 0 1.75rem; max-width: 29em }
@@ -147,7 +125,7 @@ details p { margin-top: .65rem }
     background: white; border-radius: 20px; padding: .6rem; box-shadow: 0 12px 32px #141a2e26;
   }
   nav a { padding: .8rem 1rem }
-  .payment-intro, .closing .wrap { grid-template-columns: 1fr; gap: 1.5rem }
+  .closing .wrap { grid-template-columns: 1fr; gap: 1.5rem }
   .closing img { border-radius: 20px }
   .features > div { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem }
   .features svg { grid-row: span 2 }
@@ -158,10 +136,6 @@ details p { margin-top: .65rem }
   header .outline span { display: none }
   .download img { height: 45px }
 }
-.fees a { text-decoration: underline; color: var(--jade) }
-.estimate label { display: grid; gap: .4rem; font-size: .92rem }
-.amount input { width: 100%; min-width: 0; font-size: 1rem }
-.estimate { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; max-width: 34rem }
 @media (max-width:800px) {
   .questions summary { font-size: 1rem }
   .questions details { padding-block: .8rem }
@@ -170,7 +144,6 @@ details p { margin-top: .65rem }
   .features p { font-size: .9rem }
 }
 @media (max-width:480px) {
-  .estimate label { font-size: .82rem }
   .results caption { font-size: 1rem }
 }
 
@@ -219,7 +192,7 @@ figure { touch-action: pan-y pinch-zoom }
   .demo h2 em { display: inline }
   .demo .label { margin-bottom: .55rem }
   .steps {
-    display: grid; grid-template-columns: repeat(3,1fr); padding: 4px;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px;
     margin-top: 1rem; background: var(--line); gap: 0; border-radius: 24px;
   }
   .steps button { padding: .4rem .1rem; min-height: 40px; text-align: center; border: 0 }
@@ -247,14 +220,11 @@ figure { touch-action: pan-y pinch-zoom }
 .results .proceeds { background: #def6ef; color: #0b645a }
 .proceeds td { font-weight: 700; font-size: clamp(1.35rem,2.5vw,1.9rem); letter-spacing: -.04em }
 .results tbody tr:last-child > * { border-top: 1px solid var(--line) }
-.breakdown { font-size: .94rem; margin-top: 1.2rem }
 @media (max-width: 600px) {
   .results { font-size: clamp(.72rem,3.25vw,.88rem) }
   .results :is(td, th) { padding: .6rem .35rem }
   .results th:first-child { width: 30% }
   .results .proceeds td { font-size: clamp(.88rem,4.2vw,1.3rem) }
-  .breakdown { font-size: .88rem }
-  .fees summary { font-size: .98rem }
 }
 
 footer.wrap { position: relative; padding-block: 2rem; flex-wrap: wrap; gap: 1.5rem; font-size: .91rem }
