@@ -2213,16 +2213,20 @@ export function LeagueDetail({
         <SectionHeader title="Members" />
       </View>
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-        <ThemedText type="small" themeColor="textSecondary">
-          Regular players attend by default. Only regulars enter the automatic draw, even if
-          they also organize or substitute. Changes apply at the next draw.
-        </ThemedText>
-        {canRun ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            To switch roles, turn on the new role first. For a non-playing organizer, turn
-            off both playing roles.
+        <View style={{ gap: 6 }}>
+          <ThemedText type="defaultSemiBold" accessibilityRole="header">
+            {canRun ? 'Manage player roles' : 'Player roles'}
           </ThemedText>
-        ) : null}
+          <ThemedText type="small">
+            Regular players are included in each table draw unless they mark themselves absent.
+            Substitutes can fill open seats. Organizers can manage the league whether or not they play.
+          </ThemedText>
+          {canRun && (
+            <ThemedText type="small" themeColor="textSecondary">
+              Role changes take effect the next time tables are drawn.
+            </ThemedText>
+          )}
+        </View>
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         {activeSeason && pairs.length>0 && <InsetWell style={{gap:8}}>
@@ -2238,9 +2242,19 @@ export function LeagueDetail({
             </>:<TextLink label="Remove shared registration" onPress={()=>setUnlinkPair(pair.id)} />)}
           </View>)}
         </InsetWell>}
-        {canRun && activeSeason?.status==='active' && currentSchedule?.shared && <SharedRegistrationSetup key={activeSeason.id}
-          available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
-          busy={!!busy} onCreate={addShared} />}
+        {canRun && activeSeason?.status === 'active' && currentSchedule?.shared && (
+          <SharedRegistrationSetup
+            key={activeSeason.id}
+            available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
+            busy={!!busy}
+            onCreate={addShared}
+            hint={
+              <ThemedText type="small">
+                Two regular players can take turns using one seat and share one spot in the season standings.
+              </ThemedText>
+            }
+          />
+        )}
         {members.map((member, index) => {
           const theyOrganize = member.role === 'organizer';
           const isYou = member.profile_id === userId;
@@ -2289,12 +2303,14 @@ export function LeagueDetail({
                 <>
                   <Toggle
                     label="Regular player"
+                    labelColor={theme.text}
                     value={member.is_regular}
                     disabled={!!busy || (!theyOrganize && !member.is_substitute)}
                     onValueChange={(is_regular) => changeRole(member, { is_regular })}
                   />
                   <Toggle
                     label="Substitute pool"
+                    labelColor={theme.text}
                     value={member.is_substitute}
                     disabled={!!busy || (!theyOrganize && !member.is_regular)}
                     onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
