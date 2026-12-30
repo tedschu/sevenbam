@@ -1,3 +1,4 @@
+import { InterestInbox } from '@/components/league-interest';
 import { ProfileSetupBanner } from '@/components/profile-setup-banner';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -137,7 +138,7 @@ function NewLeagueForm({
                 style={field}
               />
               <Text style={[text.caption, { color: colors.inkMuted }]}>
-                Players can join until the league is full. Leave blank for no limit.
+                Players can still send a note when the league is full. Leave blank for no limit.
               </Text>
             </View>
           ) : null}
@@ -382,6 +383,7 @@ export default function LeaguesScreen() {
 
       <ProfileSetupBanner />
       <PoolInbox onOpen={openUpdate} />
+      <InterestInbox />
 
       {live.map((league) => (
         <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />

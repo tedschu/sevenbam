@@ -6,6 +6,7 @@ import { CardHeading } from '@/components/kit/cards';
 import { Button, SegmentedControl } from '@/components/kit/controls';
 import { Card, ScreenHeader, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
 import { LeagueCard } from '@/components/league-card';
+import { useLeagueNotes } from '@/components/league-interest';
 import { initialsOf } from '@/components/match-card';
 import { colors, text } from '@/constants/design';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
@@ -28,8 +29,9 @@ export default function FindLeague() {
   const [busy, setBusy] = useState('');
   const [loadedAt, setLoadedAt] = useState(0);
   const [version, reload] = useState(0);
+  const { notes, failed, refresh } = useLeagueNotes();
   const needsSetup = useNeedsProfileSetup();
-  const retry = () => { reload(n => n + 1); };
+  const retry = () => { reload(n => n + 1); refresh(); };
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -88,7 +90,7 @@ export default function FindLeague() {
       <ScreenHeader logo={AppMark} initials={initialsOf(profile.name)} photoUrl={profile.photo || null}
         badge={needsSetup} onProfilePress={() => router.push('/profile')} />
       <TitleBlock eyebrow="Discover" title="Find a League"
-        subtitle={mode === 'leagues' ? 'Explore public leagues and join an open roster.' : 'Fill a seat for one league meetup without joining the season.'} />
+        subtitle={mode === 'leagues' ? 'Join a public league or send the organizers a note.' : 'Fill a seat for one league meetup without joining the season.'} />
       <SegmentedControl accessibilityLabel="Find opportunities" value={mode} onChange={setMode}
         options={[{ value: 'leagues', label: 'Leagues' }, { value: 'subs', label: 'Substitute seats' }]} />
       {loading ? <ActivityIndicator /> : error ? (
@@ -98,11 +100,13 @@ export default function FindLeague() {
         </Card>
       ) : mode === 'leagues' ? (
         <>
+          {failed && <Button label="Retry loading league notes" onPress={refresh} />}
           {directory.length === 0 && <Card>
             <Text style={[text.body, { color: colors.ink }]}>No other public leagues are listed. To join a private league, open its invitation link.</Text>
           </Card>}
           {directory.map(league => (
             <LeagueCard key={league.id} league={league} now={loadedAt} busy={busy === league.id}
+              noteSent={notes.some(n => n.sent && n.league_id === league.id)} onSent={refresh}
               onJoin={() => join(league.id, false)} />
           ))}
         </>

@@ -491,6 +491,10 @@ export default function ProfileScreen() {
           organizer contact details, including a phone number if provided. Players at a
           table can see contact details for the person running it.
         </Text>
+        <Text style={[text.caption, { color: colors.inkMuted }]}>
+          Sending a league note shares your name and message with the organizers.
+          Your email and phone number are not included automatically.
+        </Text>
         {/* Where the question "and how do I get it back" belongs — beside the
             answer to "who has it", rather than only next to the button at the
             bottom of the screen. */}
