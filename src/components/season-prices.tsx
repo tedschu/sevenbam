@@ -58,6 +58,7 @@ function PriceForm({ season, settings, ready, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const edit = (set: (next: string) => void) => (next: string) => { setError(null); set(next); };
   const regularCents = parsePrice(regular);
   const example = regularCents ?? parsePrice(shared) ?? parsePrice(sub);
   const estimate = example ? feeEstimate(example) : null;
@@ -88,12 +89,12 @@ function PriceForm({ season, settings, ready, onSaved }: {
   return (
     <Card gap={14}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <Field label="Regular" value={regular} onChange={setRegular} placeholder="$100" />
-        <Field label="Early bird" value={early} onChange={setEarly} placeholder="$85" />
-        <Field label="Shared seat, per player" value={shared} onChange={setShared} placeholder="$60" />
-        <Field label="Substitute, per season" value={sub} onChange={setSub} placeholder="$25" />
-        {early.trim() ? <Field label="Last early bird day" value={until} onChange={setUntil} placeholder="YYYY-MM-DD" numeric={false} /> : null}
-        <Field label="What it covers" value={covers} onChange={setCovers} placeholder="Venue and supplies" numeric={false} />
+        <Field label="Regular" value={regular} onChange={edit(setRegular)} placeholder="$100" />
+        <Field label="Early bird" value={early} onChange={edit(setEarly)} placeholder="$85" />
+        <Field label="Shared seat, per player" value={shared} onChange={edit(setShared)} placeholder="$60" />
+        <Field label="Substitute, per season" value={sub} onChange={edit(setSub)} placeholder="$25" />
+        {early.trim() ? <Field label="Last early bird day" value={until} onChange={edit(setUntil)} placeholder="YYYY-MM-DD" numeric={false} /> : null}
+        <Field label="What it covers" value={covers} onChange={edit(setCovers)} placeholder="Venue and supplies" numeric={false} />
       </View>
       <Text style={small}>Leave a price blank if you don’t offer it.</Text>
       {estimate && example ? <Text style={small}>
@@ -185,7 +186,7 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
                   <Text style={heading}>{person.name ?? 'Player'}</Text>
                   <Text style={small}>{detail(person)}</Text>
                 </View>
-                <Pill {...states[person.status]} />
+                <View><Pill {...states[person.status]} /></View>
               </Pressable>
             ))}
           </Card>
