@@ -14,6 +14,7 @@ const kinds: Record<string, string> = { regular: 'Regular', shared: 'Shared seat
 const states: Record<string, { label: string; tone: 'sub' | 'info' | 'neutral' }> = {
   unpaid: { label: 'Unpaid', tone: 'sub' },
   paid_directly: { label: 'Paid', tone: 'info' },
+  paid_card: { label: 'Paid', tone: 'info' },
   waived: { label: 'Waived', tone: 'neutral' },
   no_fee: { label: 'No fee', tone: 'neutral' },
 };
@@ -28,6 +29,7 @@ function detail(person: DuesPerson) {
   const kind = kinds[person.kind];
   if (person.status === 'unpaid') return `${kind}, needs to pay ${dollars(person.amount_cents ?? 0)}`;
   if (person.status === 'paid_directly') return `${kind}, ${dollars(person.amount_cents ?? 0)} paid directly`;
+  if (person.status === 'paid_card') return `${kind}, ${dollars(person.amount_cents ?? 0)} by card`;
   return kind;
 }
 
@@ -179,12 +181,13 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
           <Card gap={4}>
             {shown.people.map((person) => (
               <Pressable key={person.profile_id} accessibilityRole="button" disabled={person.status === 'no_fee'}
-                accessibilityLabel={`${person.name ?? 'Player'}, ${detail(person)}, ${states[person.status].label}`}
+                accessibilityLabel={`${person.name ?? 'Player'}, ${detail(person)}, ${states[person.status].label}${person.paid_twice ? ', also paid by card' : ''}`}
                 onPress={() => setOpen(person)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={heading}>{person.name ?? 'Player'}</Text>
                   <Text style={small}>{detail(person)}</Text>
+                  {person.paid_twice ? <Text style={[text.caption, { color: colors.danger }]}>Also paid by card</Text> : null}
                 </View>
                 <View><Pill {...states[person.status]} /></View>
               </Pressable>
@@ -197,7 +200,14 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
         {open ? (
           <View style={{ gap: 14 }}>
             <SheetHeader title={open.name ?? 'Player'} eyebrow={<Text style={small}>{detail(open)}</Text>} onClose={() => setOpen(null)} />
-            {open.status === 'unpaid' ? (
+            {open.paid_twice ? (
+              <Text style={[text.body, { color: colors.danger }]}>
+                {open.name ?? 'This player'} has another card payment for this season. Refund the extra one in Stripe.
+              </Text>
+            ) : null}
+            {open.status === 'paid_card' ? (
+              <Text style={muted}>Paid by card. To refund it, open your Stripe dashboard.</Text>
+            ) : open.status === 'unpaid' ? (
               <>
                 <Text style={muted}>Mark cash, Venmo or a check as paid. Seven Bam takes no fee on these.</Text>
                 <GradientButton label="Mark as paid" busy={busy} onPress={() => void act('paid_directly')} />

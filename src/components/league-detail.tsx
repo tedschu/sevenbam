@@ -54,6 +54,7 @@ import {
   text as designText,
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
+import { MyDuesCard } from '@/components/pay-dues';
 import { SeasonDuesCard } from '@/components/season-dues';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
@@ -204,6 +205,7 @@ export function LeagueDetail({
   requestedMeetup,
   onMeetupRequestHandled,
   onOpenDues,
+  onPayDues,
 }: {
   league: MyLeague;
   userId: string;
@@ -214,6 +216,7 @@ export function LeagueDetail({
   requestedMeetup?: string | null;
   onMeetupRequestHandled?: () => void;
   onOpenDues: () => void;
+  onPayDues: () => void;
 }) {
   const theme = useTheme();
   /**
@@ -1316,6 +1319,7 @@ export function LeagueDetail({
           } : undefined}
           organizer={canRun} manage={() => jumpTo('members')} />}
 
+        {!isViewer && !isArchived ? <MyDuesCard leagueId={league.id} onOpen={onPayDues} /> : null}
         {canRun && <AutomaticReminders key={league.id} leagueId={league.id} />}
         {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
