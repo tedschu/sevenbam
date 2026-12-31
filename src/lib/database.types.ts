@@ -904,6 +904,20 @@ export type Database = {
         Returns: { status: string; payee_name: string | null; is_payee: boolean }[]
       }
       claim_league_dues: { Args: { p_league: string }; Returns: undefined }
+      season_dues_settings: {
+        Args: { p_season: string }
+        Returns: { is_on: boolean; has_started: boolean; regular_cents: number | null; early_bird_cents: number | null; early_bird_until: string | null; shared_cents: number | null; substitute_cents: number | null; covers: string | null }[]
+      }
+      season_dues_roster: {
+        Args: { p_season: string }
+        Returns: { profile_id: string; name: string | null; kind: string | null; amount_cents: number | null; status: string }[]
+      }
+      set_season_dues: {
+        Args: { p_season: string; p_regular: number | null; p_early_bird: number | null; p_early_bird_until: string | null; p_shared: number | null; p_substitute: number | null; p_covers: string }
+        Returns: undefined
+      }
+      turn_off_season_dues: { Args: { p_season: string }; Returns: undefined }
+      record_season_dues: { Args: { p_season: string; p_profile: string; p_action: string }; Returns: undefined }
       send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }

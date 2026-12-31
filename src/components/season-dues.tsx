@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
+import { SeasonPrices } from '@/components/season-prices';
 import { Button, GradientButton, IconButton, Pill } from '@/components/kit/controls';
 import { Card, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
@@ -151,6 +152,7 @@ export function SeasonDuesScreen({ league, onBack }: {
           )}
         </Card>
       ) : null}
+      {setup && setup.status !== 'not_started' ? <SeasonPrices leagueId={league.id} ready={setup.status === 'ready'} /> : null}
     </ScreenScaffold>
   );
 }
