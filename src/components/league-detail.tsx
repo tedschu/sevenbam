@@ -52,6 +52,7 @@ import {
   text as designText,
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
+import { SeasonDuesCard } from '@/components/season-dues';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { DrawOptions } from '@/components/draw-options';
@@ -200,6 +201,7 @@ export function LeagueDetail({
   poolTarget,
   requestedMeetup,
   onMeetupRequestHandled,
+  onOpenDues,
 }: {
   league: MyLeague;
   userId: string;
@@ -209,6 +211,7 @@ export function LeagueDetail({
   poolTarget?: PoolUpdate | null;
   requestedMeetup?: string | null;
   onMeetupRequestHandled?: () => void;
+  onOpenDues: () => void;
 }) {
   const theme = useTheme();
   /**
@@ -2447,6 +2450,8 @@ export function LeagueDetail({
             </View>
           </Card>
         ) : null}
+
+      {canRun ? <SeasonDuesCard leagueId={league.id} onOpen={onOpenDues} /> : null}
 
       {isOrganizer ? (
         <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>

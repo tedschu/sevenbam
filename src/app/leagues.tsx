@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 
 import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { LeagueDetail } from '@/components/league-detail';
+import { SeasonDuesScreen } from '@/components/season-dues';
 import { initialsOf } from '@/components/match-card';
 import { LeagueRowCard } from '@/components/kit/cards';
 import { Button, GradientButton, TextLink, Toggle } from '@/components/kit/controls';
@@ -200,11 +201,12 @@ export default function LeaguesScreen() {
   const { updates, refresh } = usePoolUpdates();
   const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
-  const { editLeague, editMeetup, poolSession, joinedLeague } = useLocalSearchParams<{
+  const { editLeague, editMeetup, poolSession, joinedLeague, dues } = useLocalSearchParams<{
     editLeague?: string;
     editMeetup?: string;
     poolSession?: string;
     joinedLeague?: string;
+    dues?: string;
   }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
@@ -215,6 +217,7 @@ export default function LeaguesScreen() {
   const [userId, setUserId] = useState<string | null>(null);
   const [openLeagueId, setOpenLeagueId] = useState<string | null>(null);
   const [requestedMeetup, setRequestedMeetup] = useState<string | null>(null);
+  const [showDues, setShowDues] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -299,6 +302,16 @@ export default function LeaguesScreen() {
     void load();
   }, [joinedLeague, load]));
 
+  // Stripe sends an organizer back here after its setup page.
+  useFocusEffect(useCallback(() => {
+    if (!dues || typeof dues !== 'string') return;
+    setPoolTarget(null);
+    setRequestedMeetup(null);
+    setOpenLeagueId(dues);
+    setShowDues(true);
+    router.setParams({ dues: '' });
+  }, [dues]));
+
   const handleMeetupRequest = useCallback(() => setRequestedMeetup(null), []);
 
   const create = async (
@@ -332,6 +345,10 @@ export default function LeaguesScreen() {
   const live = leagues.filter((league) => league.archived_at === null);
   const archived = leagues.filter((league) => league.archived_at !== null);
 
+  if (openLeague && userId && showDues) {
+    return <SeasonDuesScreen key={openLeague.id} league={openLeague} onBack={() => setShowDues(false)} />;
+  }
+
   if (openLeague && userId) {
     const back = () => {
       setPoolTarget(null);
@@ -352,6 +369,7 @@ export default function LeaguesScreen() {
           onMeetupRequestHandled={handleMeetupRequest}
           onBack={back}
           onChanged={load}
+          onOpenDues={() => setShowDues(true)}
         />
       </>
     );
