@@ -43,7 +43,7 @@ insert into public.seasons(id, league_id, name) select season, league, 'Winter' 
 insert into public.league_sessions(id, season_id, sequence, date_time, location)
   select meetup, season, 1, now() + interval '7 days', 'Hall' from fixture;
 
--- A regular who declined may claim a private post without joining the pool.
+-- A regular who declined must join the pool before claiming a private post.
 savepoint returning_regular;
 insert into public.league_members(league_id,profile_id)
   select league,pg_temp.mk_user('Sixth member') from fixture;
@@ -65,9 +65,7 @@ begin
   perform public.change_sub_pool(f.meetup,'post',second_table);
   perform pg_temp.act_as(f.player);
   board := public.season_sub_pool(f.season)->f.meetup::text;
-  if board->>'can_claim_as_regular' is distinct from 'true'
-    or jsonb_array_length(board->'people')<>0
-    or jsonb_array_length(board->'tables')<>1 then raise exception 'Incorrect private board: %',board; end if;
+  if board is not null then raise exception 'Private board leaked: %',board; end if;
   begin
     insert into public.match_players(match_id,player_id) values(second_table,f.player);
     raise exception 'Raw insert bypassed claim';
@@ -79,14 +77,23 @@ begin
     if sqlerrm not like 'This player is not eligible%' then raise; end if;
   end;
   begin
+    perform public.change_sub_pool(f.meetup,'claim',second_table);
+    raise exception 'Non-sub claimed a private post';
+  exception when raise_exception then
+    if sqlerrm not like 'This player is not eligible%' then raise; end if;
+  end;
+  perform pg_temp.act_as(f.org);
+  update public.league_members set is_substitute=true where league_id=f.league and profile_id=f.player;
+  perform pg_temp.act_as(f.player);
+  begin
     perform public.change_sub_pool(f.meetup,'claim',first_table);
     raise exception 'Unposted seat claimed';
   exception when raise_exception then
     if sqlerrm not like 'That opening%' then raise; end if;
   end;
   perform public.change_sub_pool(f.meetup,'claim',second_table);
-  if not exists(select from public.match_players where match_id=second_table and player_id=f.player)
-    or exists(select from public.league_members where profile_id=f.player and league_id=f.league and is_substitute)
+  if not exists(select from public.match_players where match_id=second_table and player_id=f.player and substitute_seat)
+    or not exists(select from public.league_members where profile_id=f.player and league_id=f.league and is_substitute)
     or (public.season_sub_pool(f.season)->f.meetup::text->'people'->0->>'seated_at') is distinct from '2'
     then raise exception 'Incorrect regular claim'; end if;
   perform pg_temp.act_as(f.org);
@@ -101,6 +108,7 @@ begin
   perform public.change_sub_pool(f.meetup,'release');
   if not exists(select from public.session_attendance where session_id=f.meetup
     and profile_id=f.player and status='out') then raise exception 'Lost explicit decline'; end if;
+  perform public.change_sub_pool(f.meetup,'available');
   perform public.change_sub_pool(f.meetup,'claim',second_table);
   perform pg_temp.act_as(f.org);
   perform public.draw_league_session(f.meetup);

@@ -33,7 +33,7 @@ export function SubstitutePool({
   const waiting = people.filter(p => p.reply === null);
   const unavailable = people.filter(p => p.reply === 'unavailable');
   const posted = tables.filter(t => t.posted > 0);
-  const returningRegular = board.can_claim_as_regular && posted.length > 0;
+  const [showPublic, setShowPublic] = useState(false);
   // A rejected claim needs immediate feedback even while pool alerts are held.
   const lostClaim = error === 'That opening is no longer available. Refresh the meetup.';
   const tableFilled = !canceled && me && me.seated_at === null && me.reply !== 'unavailable'
@@ -61,10 +61,10 @@ export function SubstitutePool({
     }
   }
 
-  if ((canceled || (!organizer && !me && !returningRegular)) && !notices.length && !error) return null;
+  if ((canceled || (!organizer && !me)) && !notices.length && !error) return null;
   return (
     <InsetWell style={{ gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <ThemedText type="defaultSemiBold" style={{ color: colors.ink }}>Substitute pool</ThemedText>
         <TextLink label={busy ? 'Updating…' : 'Refresh'} onPress={() => run()} />
       </View>
@@ -121,12 +121,7 @@ export function SubstitutePool({
           {!filled && !posted.length && <ThemedText type="small" style={{ color: colors.inkMuted }}>No pool seats posted yet.</ThemedText>}
         </>
       ))}
-      {!canceled && returningRegular && (
-        <ThemedText type="small" style={{ color: colors.ink }}>
-          You declined this meetup. If you can play after all, claim a posted seat as a substitute.
-        </ThemedText>
-      )}
-      {!canceled && (returningRegular || me?.seated_at === null) && posted.map(t => (
+      {!canceled && me?.seated_at === null && posted.map(t => (
         <Button key={t.id} variant="dark" disabled={busy || me?.reply === 'unavailable'}
           label={`Claim seat · Table ${t.number} (${t.posted} open)`} onPress={() => run('claim', t.id)} />
       ))}
@@ -171,7 +166,7 @@ export function SubstitutePool({
               <ThemedText type="small" style={{ color: colors.ink }}>
                 {selected ? `Choose a seat for ${selected.name}.` : published
                   ? 'Stop public recruiting to post privately to your pool.'
-                  : 'Substitutes and regulars who declined this meetup can claim posted seats.'}
+                  : 'Only enrolled league substitutes can claim these seats. Each post offers one seat.'}
               </ThemedText>
               {tables.map(t => (
                 <View key={t.id} style={{ gap: 6 }}>
@@ -182,7 +177,7 @@ export function SubstitutePool({
                   ) : (
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       {!published && t.free > t.posted && (
-                        <Button variant="outline" label={`Post to pool · Table ${t.number}`} disabled={busy}
+                        <Button variant="outline" label={`Post to league subs · Table ${t.number}`} disabled={busy}
                           onPress={() => run('post', t.id)} />
                       )}
                       {t.posted > 0 && (
@@ -194,11 +189,14 @@ export function SubstitutePool({
               ))}
             </>
           )}
+          {!published && !posted.length && tables.length > 0 && !selected && (
+            <TextLink label={showPublic ? 'Hide other options' : 'Other recruiting options'} onPress={() => setShowPublic(!showPublic)} />
+          )}
           {posted.length ? (
             <ThemedText type="small" style={{ color: colors.inkMuted }}>
-              Close pool posts before publishing to Find a League. Reshuffling closes posts and keeps confirmed subs.
+              Private to league subs. Reshuffling closes posts and keeps confirmed subs.
             </ThemedText>
-          ) : (published || tables.length > 0) && !selected ? (
+          ) : (published || (showPublic && tables.length > 0 && !selected)) ? (
             <Button variant="plain" disabled={busy} onPress={onPublic}
               label={published ? 'Stop public recruiting' : 'Review public listing'} />
           ) : null}
