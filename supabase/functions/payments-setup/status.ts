@@ -5,31 +5,19 @@ export type StripeAccount = {
   configuration?: {
     merchant?: { capabilities?: { card_payments?: { status?: string } | null } | null } | null;
   } | null;
-  requirements?: {
-    entries?: {
-      awaiting_action_from?: string;
-      minimum_deadline?: { status?: string } | null;
-    }[] | null;
-  } | null;
 };
 
 /**
- * Reduces a Stripe account to the three states the app shows.
+ * Reduces a Stripe account to the three states the app shows, following
+ * https://docs.stripe.com/connect/track-account-onboarding
  *
  * Coming back from Stripe proves nothing, because "Save for later" returns the
- * same way as finishing. Only an active card capability counts as ready.
+ * same way as finishing. Only an active card capability counts as ready, and
+ * only `pending` means Stripe needs nothing from the organizer. Anything else,
+ * including a missing answer, sends them back to Stripe's page.
  */
 export function setupStatus(account: StripeAccount): SetupStatus {
-  if (account.configuration?.merchant?.capabilities?.card_payments?.status === 'active') {
-    return 'ready';
-  }
-  const entries = account.requirements?.entries;
-  // Missing details are not the same as an empty list. Ask again, do not assume.
-  if (!entries) return 'action_needed';
-  const waitingOnOrganizer = entries.some(
-    (entry) =>
-      entry.awaiting_action_from === 'user' &&
-      entry.minimum_deadline?.status !== 'eventually_due'
-  );
-  return waitingOnOrganizer ? 'action_needed' : 'reviewing';
+  const status = account.configuration?.merchant?.capabilities?.card_payments?.status;
+  if (status === 'active') return 'ready';
+  return status === 'pending' ? 'reviewing' : 'action_needed';
 }
