@@ -432,10 +432,17 @@ export async function fetchSeasons(leagueId: string): Promise<Season[]> {
     .from('seasons')
     .select('id, name, status, count_substitutes')
     .eq('league_id', leagueId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
 
   if (error) throw error;
   return (data ?? []) as Season[];
+}
+
+export async function removeEmptySeason(season: Season, next: Season) {
+  const { error } = await supabase.rpc('remove_empty_season', {
+    p_season: season.id, p_name: season.name, p_next: next.id,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function createSeason(leagueId: string, name: string, countSubstitutes: boolean): Promise<string> {
