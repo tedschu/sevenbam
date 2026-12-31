@@ -42,7 +42,7 @@ create function pg_temp.expect(p_got text, p_want text) returns void
 language plpgsql as $$ begin if p_got is distinct from p_want then raise exception 'got %, wanted %', p_got, p_want; end if; end $$;
 
 create temporary table fixture as
-  select pg_temp.mk_user('Payee') payee, pg_temp.mk_user('Regular') reg, pg_temp.mk_user('Cash') cash,
+  select pg_temp.mk_user('Payee') payee, pg_temp.mk_user('Regular') reg, pg_temp.mk_user('Cash') cash, pg_temp.mk_user('Late') late,
   pg_temp.mk_user('Sub') sub, pg_temp.mk_user('Outsider') outsider,
   gen_random_uuid() league, gen_random_uuid() season;
 create temporary table tries (label text primary key, id uuid);
@@ -51,6 +51,7 @@ grant all on tries to service_role;
 insert into public.leagues(id,name,created_by,invite_token) select league,'Card Club',payee,'pay-dues-invite' from fixture;
 insert into public.league_members(league_id,profile_id,role,is_regular,is_substitute)
   select league,reg,'member',true,false from fixture union all select league,cash,'member',true,false from fixture
+  union all select league,late,'member',true,false from fixture
   union all select league,sub,'member',false,true from fixture;
 insert into public.seasons(id,league_id,name) select season,league,'Winter' from fixture;
 insert into public.dues_test_leagues select league from fixture;
@@ -66,6 +67,24 @@ create function pg_temp.mine() returns text language sql as $$
   select concat_ws(' ', kind, amount_cents, status, can_pay) from public.my_season_dues((select league from fixture)) $$;
 create function pg_temp.settle(p_id uuid, p_account text, p_session text, p_amount int) returns text language sql as $$
   select format('select public.settle_dues_checkout(%L,%L,%L,%L,%L)', p_id, p_account, p_session, 'pi_1', p_amount) $$;
+
+-- The organizer who receives the money has no dues to pay by card. Another
+-- organizer who plays still does.
+set local role authenticated;
+do $$ begin
+  perform pg_temp.act_as((select payee from fixture));
+  perform pg_temp.expect(pg_temp.mine(), null);
+end $$;
+reset role;
+set local role service_role;
+do $$ begin perform pg_temp.expect(pg_temp.begin_as((select payee from fixture)), 'not_available'); end $$;
+reset role;
+update public.league_members set role = 'organizer' where profile_id = (select late from fixture);
+set local role service_role;
+do $$ begin perform pg_temp.expect(pg_temp.begin_as((select late from fixture)), 'pay regular 8510 426 t'); end $$;
+reset role;
+update public.league_members set role = 'member' where profile_id = (select late from fixture);
+delete from public.dues_checkouts;
 
 -- Players see only their own dues, and cannot reach anything that moves money.
 set local role authenticated;
@@ -178,16 +197,16 @@ reset role;
 update public.payment_accounts set status = 'action_needed';
 set local role authenticated;
 do $$ begin
-  perform pg_temp.act_as((select payee from fixture));
+  perform pg_temp.act_as((select late from fixture));
   perform pg_temp.expect(pg_temp.mine(), 'regular 10000 unpaid f');
 end $$;
 reset role;
 set local role service_role;
-do $$ begin perform pg_temp.expect(pg_temp.begin_as((select payee from fixture)), 'not_available'); end $$;
+do $$ begin perform pg_temp.expect(pg_temp.begin_as((select late from fixture)), 'not_available'); end $$;
 reset role;
 update public.payment_accounts set status = 'ready';
 update public.seasons set status = 'complete' where id = (select season from fixture);
 set local role service_role;
-do $$ begin perform pg_temp.expect(pg_temp.begin_as((select payee from fixture)), 'not_available'); end $$;
+do $$ begin perform pg_temp.expect(pg_temp.begin_as((select late from fixture)), 'not_available'); end $$;
 reset role;
 rollback;
