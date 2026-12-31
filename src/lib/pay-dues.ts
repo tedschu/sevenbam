@@ -6,6 +6,15 @@ import { supabase } from './supabase';
 
 export type MyDues = Database['public']['Functions']['my_season_dues']['Returns'][number];
 
+export type UnpaidPlayer = Database['public']['Functions']['season_unpaid_players']['Returns'][number];
+
+/** Who the next draw leaves out for owing dues. Players only ever get themselves back. */
+export async function fetchUnpaidPlayers(season: string): Promise<UnpaidPlayer[]> {
+  const { data, error } = await supabase.rpc('season_unpaid_players', { p_season: season });
+  if (error) throw error;
+  return data ?? [];
+}
+
 /** What this person owes or has paid in a league. Empty when it has no dues for them. */
 export async function fetchMyDues(league: string): Promise<MyDues[]> {
   const { data, error } = await supabase.rpc('my_season_dues', { p_league: league });
