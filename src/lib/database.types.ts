@@ -880,6 +880,16 @@ export type Database = {
           },
         ]
       }
+      effective_session_regulars: {
+        Row: {
+          session_id: string
+          profile_id: string
+          status: string | null
+          shared: boolean
+          counts_seat: boolean
+        }
+        Relationships: []
+      }
       session_attendance_summary: {
         Row: {
           confirmed: number | null
@@ -993,6 +1003,10 @@ export type Database = {
       join_substitute_match: { Args: { p_match_id: string }; Returns: undefined }
       join_public_league: { Args: { p_league_id: string }; Returns: string }
       league_invite_token: { Args: { p_league_id: string }; Returns: string | null }
+      availability_reminder_contacts: {
+        Args: { p_session_id: string }
+        Returns: { email: string; name: string | null }[]
+      }
       league_member_contacts: {
         Args: { p_league_id: string }
         Returns: {

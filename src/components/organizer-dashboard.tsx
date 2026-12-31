@@ -59,13 +59,13 @@ export function OrganizerDashboard({
           </Text>
           {attendance && (
             <Text style={[text.meta, { color: colors.inkMuted }]}>
-              {attendance.confirmed} confirmed · {attendance.no_answer} assumed attending
+              {attendance.confirmed} confirmed · {attendance.no_answer} awaiting reply (included)
             </Text>
           )}
           {!drawn && !!going ? (
             <GradientButton label="Draw tables" icon="shuffle" busy={busy === next.id} onPress={() => draw(next)} />
           ) : null}
-          <Button variant={drawn ? 'dark' : 'soft'} label={drawn ? 'Manage tables & substitutes' : 'Meetup details'} onPress={manage} />
+          <Button variant={drawn ? 'dark' : 'soft'} label={drawn ? 'Manage tables & substitutes' : 'Attendance & meetup details'} onPress={manage} />
         </>
       ) : (
         <>

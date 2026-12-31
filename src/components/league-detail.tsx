@@ -1,3 +1,4 @@
+import { AttendanceChoice, AttendanceList, OrganizerGuide, RoleSummary } from '@/components/meetup-planning';
 import { AttendanceRetry } from '@/components/attendance-retry';
 import { organizerAttendance } from '@/lib/organizer-attendance';
 import { shareInviteLink } from '@/lib/share-invite';
@@ -255,6 +256,10 @@ export function LeagueDetail({
   const plans = currentSchedule?.shared?.plans ?? [];
   const myPair = pairs.find(p=>p.first_player===userId || p.second_player===userId);
   const memberName = (id:string) => members.find(m=>m.profile_id===id)?.profile?.name ?? 'Former member';
+  const membership = members.find(m => m.profile_id === userId);
+  const memberRole = myPair
+    ? 'You share a seat with ' + memberName(myPair.first_player === userId ? myPair.second_player : myPair.first_player)
+    : [membership?.is_regular && 'Regular player', membership?.is_substitute && 'League substitute'].filter(Boolean).join(' · ');
   const [unlinkPair,setUnlinkPair] = useState<string|null>(null);
 
   const offsets = useRef<Record<string, number>>({});
@@ -1301,6 +1306,14 @@ export function LeagueDetail({
           title={league.name}
           small
         />
+        {canRun && <OrganizerGuide />}
+        {!isViewer && currentSchedule && <RoleSummary memberRole={memberRole}
+          subs={members.filter(m => m.is_substitute).map(m => memberName(m.profile_id))}
+          pairs={pairs.map(p => memberName(p.first_player) + ' & ' + memberName(p.second_player))}
+          contact={!isArchived && organizer?.email && activeSeason ? {
+            email: organizer.email, league: league.name, season: activeSeason.name, player: memberName(userId),
+          } : undefined}
+          organizer={canRun} manage={() => jumpTo('members')} />}
 
         {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
@@ -1323,7 +1336,7 @@ export function LeagueDetail({
 
         {canRun ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
-            <TextLink icon="users" label={`Members (${members.length})`} onPress={() => jumpTo('members')} />
+            {!currentSchedule && <TextLink icon="users" label="Members" onPress={() => jumpTo('members')} />}
             <TextLink icon="sliders" label="League settings" onPress={() => jumpTo('settings')} />
           </View>
         ) : (
@@ -1830,8 +1843,17 @@ export function LeagueDetail({
 
                 {isOrganizer && counts && !canceled && !isPast(session) && (
                   <ThemedText type="small" themeColor="textSecondary">
-                    {counts.confirmed} confirmed · {counts.no_answer} assumed attending
+                    {counts.confirmed} confirmed · {counts.no_answer} awaiting reply (included)
                   </ThemedText>
+                )}
+
+                {canRun && !canceled && !isPast(session) && (
+                  <AttendanceList session={session} name={memberName} league={league.name}
+                    when={formatWhen(session.date_time, session.time_zone)} userId={userId}
+                    partner={id => {
+                      const pair = pairs.find(p => p.first_player === id || p.second_player === id);
+                      return pair && memberName(pair.first_player === id ? pair.second_player : pair.first_player);
+                    }} />
                 )}
 
                 {canRun && !drawn && !canceled && response?.going === 0 && (
@@ -2064,9 +2086,6 @@ export function LeagueDetail({
                     editable={!isPast(session)&&!canceled&&!session.played&&activeSeason?.status==='active'&&!isArchived}
                     drawn={drawn} busy={!!busy} onChoose={choice=>answerShared(session,pair,choice)} />:null;
                 })}
-                {!isPast(session) && !canceled && !isViewer && !myPair && response?.isRegular && !subSeated && response.mine === null && (
-                  <ThemedText type="small" themeColor="textSecondary">You are assumed to be going unless you indicate otherwise.</ThemedText>
-                )}
                 {isPast(session) || canceled || isViewer || !!myPair || !response?.isRegular || subSeated ? null
                   : busy === `rsvp-${session.id}` ? (
                   <ActivityIndicator />
@@ -2081,20 +2100,9 @@ export function LeagueDetail({
                     <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
                   </InsetWell>
                 ) : (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <FilterChip
-                      label="Going"
-                      selected={(response.mine ?? 'in') === 'in'}
-                      selectedTone="info"
-                      onPress={() => answer(session, 'in')}
-                    />
-                    <FilterChip
-                      label="Can't make it"
-                      selected={(response.mine ?? 'in') === 'out'}
-                      selectedTone="sub"
-                      onPress={() => drawn && response.mine !== 'out' ? setDropPrompt(session.id) : answer(session, 'out')}
-                    />
-                  </View>
+                  <AttendanceChoice mine={response.mine} choose={status =>
+                    status === 'out' && drawn && response.mine !== 'out'
+                      ? setDropPrompt(session.id) : answer(session, status)} />
                 )}
 
                 {canScore ? (

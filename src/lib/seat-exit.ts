@@ -11,7 +11,7 @@ export function seatExit(
   attendance: SessionAttendance | null | undefined,
   seat: { seated: boolean; isHost: boolean; finished: boolean }
 ): 'decline' | 'release' | 'leave' | null {
-  if (!seat.seated || seat.finished || attendance === null) return null;
+  if (!seat.seated || seat.finished || attendance === null || attendance?.isShared) return null;
   if (attendance === undefined) return seat.isHost ? null : 'leave';
   return attendance.isRegular && attendance.mine !== 'out' ? 'decline' : 'release';
 }

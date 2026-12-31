@@ -6,8 +6,7 @@ import { AttendanceRetry } from '@/components/attendance-retry';
 import { initialsOf, MatchCard } from '@/components/match-card';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { Button, GradientButton, IconButton } from '@/components/kit/controls';
-import { FilterChip } from '@/components/kit/filters';
-import { Icon } from '@/components/kit/icons';
+import { AttendanceChoice } from '@/components/meetup-planning';
 import {
   DashedCard,
   ScreenHeader,
@@ -69,7 +68,7 @@ function MatchActions({
 }) {
   const isHost = match.host_id === userId;
   // A regular can opt out and later claim a substitute seat.
-  const going = attendance?.isRegular ? attendance.mine ?? 'in' : undefined;
+  const going = attendance?.isRegular ? attendance.mine : undefined;
   const substituteSeat = attendance && (!attendance.isRegular || going === 'out') && isSeated(match, userId);
   const scored = match.players.some((player) => player.score !== null);
   /**
@@ -121,63 +120,17 @@ function MatchActions({
           "leaving" — leaving a table you were dealt into sounds like leaving the
           league, and it writes the same attendance record the league screen does.
           One concept in two places, so the two can never disagree. */}
-      {match.session_id && substituteSeat && !isPast && !isClosed ? (
+      {match.session_id && attendance?.isShared && !isPast && !isClosed ? (
+        <Text style={[text.meta, { width: '100%', color: colors.inkMuted }]}>
+          Shared seat · Open this meetup in Leagues to change who plays.
+        </Text>
+      ) : match.session_id && substituteSeat && !isPast && !isClosed ? (
         <Button variant="plain" label="Release my seat" busy={leaving} onPress={() => onRsvp('out')} />
-      ) : match.session_id && going && !isPast && !isClosed ? (
-        <RsvpButtons
-          going={going}
-          busy={leaving}
-          onGoing={() => onRsvp('in')}
-          onAway={() => onRsvp('out')}
-        />
+      ) : match.session_id && going !== undefined && !isPast && !isClosed ? (
+        leaving ? <ActivityIndicator /> : <AttendanceChoice mine={going} choose={onRsvp} />
       ) : seatExit(attendance, { seated: isSeated(match, userId), isHost, finished: isPast }) === 'leave' ? (
         <Button variant="plain" label="Release my seat" busy={leaving} onPress={onLeave} />
       ) : null}
-    </View>
-  );
-}
-
-/**
- * Going, or not. Drawn as a pair so the state is visible without reading a label:
- * whichever is chosen is filled, and neither is until an answer is given.
- *
- * Both stay tappable at all times. Somebody who dropped out and can now make it
- * needs to say so, and the organizer will see them back in the count — though not
- * back in a seat, which only a redraw can do.
- */
-function RsvpButtons({
-  going,
-  busy,
-  onGoing,
-  onAway,
-}: {
-  going: Availability;
-  busy: boolean;
-  onGoing: () => void;
-  onAway: () => void;
-}) {
-  if (busy) return <ActivityIndicator />;
-
-  return (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {/* The one place a chip carries meaning rather than selection, so the two
-          take pill tones instead of the usual ink fill: telling "going" from
-          "not going" by reading the label alone is too slow for a list. */}
-      <FilterChip
-        label="Going"
-        selected={going === 'in'}
-        selectedTone="info"
-        onPress={onGoing}
-        leading={
-          going === 'in' ? <Icon name="plus" size={13} color="#0F6B60" strokeWidth={2.6} /> : null
-        }
-      />
-      <FilterChip
-        label="Can't make it"
-        selected={going === 'out'}
-        selectedTone="sub"
-        onPress={onAway}
-      />
     </View>
   );
 }

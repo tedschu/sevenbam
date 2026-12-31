@@ -249,8 +249,8 @@ export function MatchCard({
             ? `${taken} of ${SEATS_PER_MATCH}`
             : `${taken} ${taken === 1 ? 'player' : 'players'}`}
         </Text>
-        {action}
       </View>
+      {action}
 
       {showDetail ? (
         <MatchDetailSheet

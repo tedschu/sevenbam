@@ -20,3 +20,7 @@ test('no exit is offered after a failed read, a finished table or without a seat
   assert.equal(seatExit(undefined, { ...seat, seated: false }), null);
   assert.equal(seatExit(undefined, { ...seat, isHost: true }), null);
 });
+
+test('shared players change their partnership plan instead of releasing a substitute seat', () => {
+  assert.equal(seatExit({ isRegular: false, isShared: true, mine: null }, seat), null);
+});
