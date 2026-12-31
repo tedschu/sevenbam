@@ -22,11 +22,13 @@ import { fetchMyEmail, openGroupEmail, type Recipient } from '@/lib/contact';
 export function EmailGroupButton({
   label,
   gather,
+  emptyMessage = 'Nobody else has joined yet.',
   subject,
   body,
 }: {
   /** "Email players", "Email members". */
   label: string;
+  emptyMessage?: string;
   /** Fetches the recipients. Returns an empty list when the caller is not entitled. */
   gather: () => Promise<Recipient[]>;
   subject: string;
@@ -44,7 +46,7 @@ export function EmailGroupButton({
       const [recipients, self] = await Promise.all([gather(), fetchMyEmail()]);
 
       if (recipients.length === 0) {
-        setNote('Nobody else has joined yet.');
+        setNote(emptyMessage);
         return;
       }
 

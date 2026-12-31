@@ -36,10 +36,10 @@ export function SharedMeetupControls({ pair, plan, name, organizer, regulars, ed
   const first=name(pair.first_player),second=name(pair.second_player);
   return <InsetWell style={{gap:8}}>
     <Text style={[text.bodyStrong,{color:colors.ink}]}>{first} & {second} · Shared registration</Text>
-    <Text style={[text.meta,{color:colors.inkMuted}]}>{plan.extra==='requested' ? `${plan.primary ? name(plan.primary) : first} is confirmed. Extra seat pending approval.` : plan.extra==='approved' ? 'Both players are confirmed.' : plan.primary ? `${name(plan.primary)} is ${plan.answered === false ? 'scheduled' : 'confirmed'} for the shared seat.` : 'Neither player is attending.'}</Text>
+    <Text style={[text.meta,{color:colors.inkMuted}]}>{plan.extra==='requested' ? `${plan.primary ? name(plan.primary) : first} is confirmed. Extra seat pending approval.` : plan.extra==='approved' ? 'Both players are confirmed.' : plan.primary && plan.answered === false ? `${name(plan.primary)} is scheduled. Either partner can confirm or change who plays for this date.` : plan.primary ? `${name(plan.primary)} is confirmed for the shared seat.` : 'Neither player is attending.'}</Text>
     {editable && <>
-      <Button label={`${first} only`} active={plan.primary===pair.first_player&&plan.extra==='none'} disabled={busy || !firstEligible} onPress={()=>onChoose('first')} />
-      <Button label={`${second} only`} active={plan.primary===pair.second_player&&plan.extra==='none'} disabled={busy || !secondEligible} onPress={()=>onChoose('second')} />
+      <Button label={`${first} only`} active={plan.answered!==false&&plan.primary===pair.first_player&&plan.extra==='none'} disabled={busy || !firstEligible} onPress={()=>onChoose('first')} />
+      <Button label={`${second} only`} active={plan.answered!==false&&plan.primary===pair.second_player&&plan.extra==='none'} disabled={busy || !secondEligible} onPress={()=>onChoose('second')} />
       <Button label="Both playing" active={plan.extra!=='none'} disabled={busy || !(firstEligible && secondEligible)} onPress={()=>onChoose('both')} />
       <Button label="Neither playing" active={!plan.primary} disabled={busy} onPress={()=>onChoose('neither')} />
       {organizer && plan.extra==='requested' && <><Button label="Approve extra seat" variant="dark" disabled={busy} onPress={()=>onChoose('approve')} /><Button label="Decline extra seat" variant="plain" disabled={busy} onPress={()=>onChoose('decline')} /></>}

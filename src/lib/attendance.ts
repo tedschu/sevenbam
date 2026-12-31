@@ -16,6 +16,7 @@ export type SessionAttendance = {
   mine: Availability | null;
   /** Only regular players have a standing commitment to this meetup. */
   isRegular: boolean;
+  isShared?: boolean;
   roster: number;
   /** Regular players who have not opted out. */
   going: number;
@@ -57,8 +58,8 @@ export async function fetchSessionAttendance(
       .select('session_id, is_regular, roster, going, not_going, expected_tables, confirmed, no_answer')
       .in('session_id', sessionIds),
     supabase
-      .from('session_attendance')
-      .select('session_id, status')
+      .from('effective_session_regulars')
+      .select('session_id, status, shared')
       .eq('profile_id', userId)
       .in('session_id', sessionIds),
   ]);
@@ -67,7 +68,7 @@ export async function fetchSessionAttendance(
   if (mine.error) throw mine.error;
 
   const answers = new Map(
-    (mine.data ?? []).map((row) => [row.session_id, row.status as Availability])
+    (mine.data ?? []).map((row) => [row.session_id, row])
   );
 
   const byId: Record<string, SessionAttendance> = {};
@@ -75,7 +76,8 @@ export async function fetchSessionAttendance(
     if (!row.session_id) continue;
     byId[row.session_id] = {
       isRegular: !!row.is_regular,
-      mine: row.is_regular ? answers.get(row.session_id) ?? null : null,
+      isShared: !!answers.get(row.session_id)?.shared,
+      mine: row.is_regular ? (answers.get(row.session_id)?.status as Availability | null) ?? null : null,
       roster: row.roster ?? 0,
       going: row.going ?? 0,
       not_going: row.not_going ?? 0,
