@@ -5,6 +5,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 
+import { setupLinkRequest } from './link.ts';
 import { setupStatus, type StripeAccount } from './status.ts';
 
 const StripeUrl = 'https://api.stripe.com/v2/core';
@@ -105,18 +106,7 @@ export default {
       const back = native === true
         ? `${origin}/dues-return.html`
         : `${origin}/leagues?dues=${encodeURIComponent(league)}`;
-      const link = await stripe<{ url: string }>(key, '/account_links', {
-        account: account.id,
-        use_case: {
-          type: 'account_onboarding',
-          account_onboarding: {
-            configurations: ['merchant'],
-            collection_options: { fields: 'eventually_due' },
-            return_url: back,
-            refresh_url: back,
-          },
-        },
-      });
+      const link = await stripe<{ url: string }>(key, '/account_links', setupLinkRequest(account.id, back));
       return Response.json({ status, url: link.url });
     } catch {
       return bad(502, 'stripe_unavailable');
