@@ -4,8 +4,10 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { Button, GradientButton, IconButton, Pill } from '@/components/kit/controls';
 import { Card, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
+import { DateTile } from '@/components/kit/tiles';
 import { colors, text } from '@/constants/design';
 import { dollars } from '@/lib/dues-math';
+import { fetchSessions, type LeagueSession } from '@/lib/leagues';
 import { fetchMyDues, type MyDues, openCheckout } from '@/lib/pay-dues';
 
 const places: Record<string, string> = { regular: 'Regular', shared: 'Shared seat', substitute: 'Substitute' };
@@ -106,6 +108,43 @@ function SeasonToPay({ dues, busy, onPay }: { dues: MyDues; busy: boolean; onPay
   );
 }
 
+/** What comes next once a payment is in. Without a meetup to show, it says so. */
+function NextMeetup({ season }: { season: string }) {
+  const [next, setNext] = useState<LeagueSession | null | undefined>(undefined);
+  useEffect(() => {
+    let active = true;
+    fetchSessions(season).then((all) => {
+      if (!active) return;
+      const now = Date.now();
+      setNext(all.filter((item) => !item.canceled_at && Date.parse(item.date_time) > now)
+        .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))[0] ?? null);
+    }, () => {});
+    return () => { active = false; };
+  }, [season]);
+  // Still loading, or it could not load. The payment is what matters here.
+  if (next === undefined) return null;
+  if (!next) {
+    return <Card><Text style={muted}>No meetups are scheduled yet. They’ll show on the league page.</Text></Card>;
+  }
+  const at = new Date(next.date_time);
+  const zone = next.time_zone ? { timeZone: next.time_zone } : {};
+  return (
+    <Card gap={12}>
+      <Text style={heading}>Your next meetup</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <DateTile date={at} timeZone={next.time_zone} edgeColor={colors.teal} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={heading}>
+            {at.toLocaleDateString(undefined, { ...zone, weekday: 'long', month: 'long', day: 'numeric' })}
+          </Text>
+          <Text style={muted}>{at.toLocaleTimeString(undefined, { ...zone, hour: 'numeric', minute: '2-digit' })}</Text>
+          {next.location ? <Text style={small}>{next.location}</Text> : null}
+        </View>
+      </View>
+    </Card>
+  );
+}
+
 export function PayDuesScreen({ league, paidSeason, onBack }: {
   league: { id: string; name: string };
   /** The season Stripe has just sent them back from, saying the payment went through. */
@@ -166,10 +205,14 @@ export function PayDuesScreen({ league, paidSeason, onBack }: {
   };
 
   const confirming = checksLeft > 0;
+  const justPaid = confirming ? undefined
+    : dues?.find((item) => item.season_id === waitingFor && item.status !== 'unpaid');
+  const owing = dues?.some((item) => item.status === 'unpaid') ?? false;
   return (
     <ScreenScaffold>
       <IconButton icon="chevronLeft" accessibilityLabel="Back to league" onPress={onBack} />
-      <TitleBlock title={confirming ? 'Confirming payment' : 'Your season dues'} subtitle={league.name} />
+      <TitleBlock title={confirming ? 'Confirming payment' : justPaid ? 'You’re all set' : 'Your season dues'}
+        subtitle={justPaid ? `Your ${justPaid.season_name} dues for ${league.name} are paid.` : league.name} />
       {error ? <Text accessibilityRole="alert" style={[text.body, { color: colors.danger }]}>{error}</Text> : null}
       {error ? <Button label="Refresh" variant="outline" onPress={() => void load()} /> : null}
       {confirming ? (
@@ -191,6 +234,9 @@ export function PayDuesScreen({ league, paidSeason, onBack }: {
       {!confirming ? dues?.map((item) => (
         <SeasonToPay key={item.season_id} dues={item} busy={busy === item.season_id} onPay={() => void pay(item.season_id)} />
       )) : null}
+      {justPaid ? <NextMeetup season={justPaid.season_id} /> : null}
+      {!confirming && dues && !owing ? <GradientButton label="Go to the league" onPress={onBack} />
+        : justPaid ? <Button label="Go to the league" variant="outline" onPress={onBack} /> : null}
     </ScreenScaffold>
   );
 }
