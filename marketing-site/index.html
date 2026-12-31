@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="apple-itunes-app" content="app-id=6814695517">
   <title>Seven Bam | Mahjong League Management</title>
-  <meta name="description" content="Manage your Mahjong league with Seven Bam. Track attendance, find substitutes, draw tables and share standings all season.">
+  <meta name="description" content="Manage your Mahjong league with Seven Bam. Track attendance, collect payments, find substitutes, draw tables and share standings all season.">
   <link rel="canonical" href="https://sevenbam.com/">
   <meta property="og:title" content="Seven Bam | Your Mahjong league, organized.">
   <meta property="og:description" content="From registration to the final standings, keep your Mahjong league running smoothly with Seven Bam.">
@@ -33,6 +33,7 @@
     </button>
     <nav id="navigation" aria-label="Main">
       <a href="#organizers">For organizers</a>
+      <a href="#payments">Payments</a>
       <a href="#players">For players</a>
       <a href="#faq">FAQ</a>
       <a class="mobile-link" href="https://tschusters-team-mahjong.expo.app">Sign in on the web ↗</a>
@@ -113,6 +114,49 @@
         </figure>
       </div>
     </section>
+    <section id="payments">
+      <div class="wrap">
+        <div class="payment-intro">
+          <div>
+            <p class="label"><i></i>League payments</p>
+            <h2>Collect dues <em>at registration.</em></h2>
+          </div>
+          <div>
+            <p>Players pay when they register. See who’s paid and who needs a reminder right from your roster.</p>
+            <p>The membership price includes all fees. Players pay the listed price, with nothing added at checkout.</p>
+          </div>
+        </div>
+        <details class="fees" id="fees">
+          <summary>Estimate fees and league proceeds</summary>
+          <div class="estimate">
+            <label>Membership price
+              <span class="amount"><span aria-hidden="true">$</span><input id="price" type="number" inputmode="decimal" min="0" step="0.01" value="125" required aria-describedby="estimate-note"></span>
+            </label>
+            <label>Paid registrations
+              <span class="amount"><input id="count" type="number" inputmode="numeric" min="1" step="1" value="48" required aria-describedby="estimate-note"></span>
+            </label>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            <p id="price-error" hidden>Enter a price of $0 or more with up to two decimal places.</p>
+            <p id="count-error" hidden>Enter a whole number of registrations, at least 1.</p>
+            <p id="range-error" hidden>These amounts are too large to estimate. Reduce the price or registration count.</p>
+            <div id="estimate-results">
+              <table class="results">
+                <caption>Estimated league proceeds</caption>
+                <tbody>
+                  <tr><th scope="row">Player pays per membership</th><td id="membership">$125.00</td></tr>
+                  <tr><th scope="row">Included fees per membership</th><td id="total">$10.00</td></tr>
+                  <tr><th scope="row">League keeps per membership</th><td id="net">$115.00</td></tr>
+                  <tr class="proceeds"><th scope="row">League total after fees</th><td id="league-net">$5,520.00</td></tr>
+                </tbody>
+              </table>
+              <p class="breakdown">Each membership includes a 3% card processing fee (<strong id="card">$3.75</strong>) and a 5% Seven Bam platform fee (<strong id="platform">$6.25</strong>). Both percentages apply to the full membership price.</p>
+            </div>
+          </div>
+          <p id="estimate-note">Estimates in US dollars. Count a shared membership as one paid registration. <a href="support.html">Payment help</a></p>
+        </details>
+      </div>
+    </section>
     <section id="players">
       <div class="wrap demo">
         <div class="copy">
@@ -150,6 +194,7 @@
             <details><summary>Can I bring an existing league?</summary><p>Yes. Create a league, add your upcoming meetups and share the invite link with your current members. Each player joins with their own account.</p></details>
             <details><summary>Can I keep my league private?</summary><p>Yes. Leave <strong>Open to join</strong> off and share your invite link only with the people you want to join.</p></details>
             <details><summary>Can I run multiple leagues?</summary><p>Yes. Use <strong>New league</strong> for each group. Each has its own roster, meetups and standings.</p></details>
+            <details><summary>Is Seven Bam free?</summary><p>Yes. Seven Bam is free for organizers and players. When you pay league dues through Seven Bam, the membership price already includes the fees. See <a href="#fees">how payment fees work</a>.</p></details>
           </div>
           <div>
             <details><summary>Does everyone need an iPhone?</summary><p>No. Players and organizers can <a href="https://tschusters-team-mahjong.expo.app">use the web app</a> on Android, tablets or computers. On iPhone, <a href="https://apps.apple.com/us/app/seven-bam/id6814695517">download Seven Bam</a>.</p></details>
@@ -217,6 +262,14 @@
       if (!navigation.contains(event.target) && event.target !== menu) closeMenu();
     });
 
+    const fees = document.getElementById('fees');
+    function showFees() {
+      if (location.hash === '#fees') fees.open = true;
+    }
+    showFees();
+    window.addEventListener('hashchange', showFees);
+    document.querySelector('a[href="#fees"]').addEventListener('click', () => fees.open = true);
+
     // Local, anonymous events for a future analytics listener. Never include form values.
     function reportAction(action) {
       window.dispatchEvent(new CustomEvent('sevenbam:action', {detail: action}));
@@ -226,6 +279,43 @@
         link.hostname === 'apps.apple.com' ? 'app_store_click' : 'web_app_click'
       ));
     });
+    fees.addEventListener('toggle', () => {
+      if (fees.open) reportAction('fee_estimate_open');
+    });
+
+    const price = document.getElementById('price');
+    const count = document.getElementById('count');
+    const usd = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+    function updateEstimate() {
+      const cents = Math.round(price.valueAsNumber * 100);
+      const registrations = count.valueAsNumber;
+      const priceValid = price.validity.valid;
+      const countValid = count.validity.valid;
+      const card = Math.round(cents * 3 / 100);
+      const platform = Math.round(cents * 5 / 100);
+      const total = card + platform;
+      const net = cents - total;
+      const inRange = Number.isSafeInteger(cents * 5) && Number.isSafeInteger(registrations)
+        && Number.isSafeInteger(cents * registrations);
+      const valid = priceValid && countValid && inRange;
+      document.getElementById('price-error').hidden = priceValid;
+      document.getElementById('count-error').hidden = countValid;
+      document.getElementById('range-error').hidden = !priceValid || !countValid || inRange;
+      document.getElementById('estimate-results').hidden = !valid;
+      if (!valid) return;
+
+      const amounts = {
+        card, platform, total, membership: cents, net,
+        'league-net': net * registrations
+      };
+      for (const [id, value] of Object.entries(amounts)) {
+        document.getElementById(id).textContent = usd.format(value / 100);
+      }
+    }
+    price.addEventListener('input', updateEstimate);
+    count.addEventListener('input', updateEstimate);
+    updateEstimate();
+
     document.querySelectorAll('.demo').forEach(demo => {
       const group = demo.querySelector('.steps');
       const buttons = Array.from(group.querySelectorAll('button'));
