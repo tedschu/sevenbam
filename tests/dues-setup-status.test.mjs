@@ -2,25 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupStatus } from '../supabase/functions/payments-setup/status.ts';
 
-const account = (card, entries) => ({
+// Stripe can restrict an account without listing anything as due.
+const account = (status) => ({
   id: 'acct_test',
-  configuration: { merchant: { capabilities: { card_payments: { status: card } } } },
-  requirements: entries === undefined ? null : { entries },
+  requirements: { entries: [] },
+  configuration: { merchant: { capabilities: { card_payments: { status } } } },
 });
-const due = (from, status) => ({ awaiting_action_from: from, minimum_deadline: { status } });
 
-test('an active card capability is ready, even with details due later', () => {
-  assert.equal(setupStatus(account('active', [due('user', 'eventually_due')])), 'ready');
+test('only an active card capability is ready', () => {
+  assert.equal(setupStatus(account('active')), 'ready');
 });
-test('details due from the organizer mean setup is not finished', () => {
-  assert.equal(setupStatus(account('restricted', [due('user', 'past_due')])), 'action_needed');
-  assert.equal(setupStatus(account('pending', [due('stripe', 'past_due'), due('user', 'currently_due')])), 'action_needed');
+test('only a pending capability means Stripe is reviewing', () => {
+  assert.equal(setupStatus(account('pending')), 'reviewing');
 });
-test('only Stripe left to act means it is reviewing', () => {
-  assert.equal(setupStatus(account('pending', [due('stripe', 'currently_due')])), 'reviewing');
-  assert.equal(setupStatus(account('pending', [])), 'reviewing');
+test('a restricted or unsupported account goes back to Stripe', () => {
+  assert.equal(setupStatus(account('restricted')), 'action_needed');
+  assert.equal(setupStatus(account('unsupported')), 'action_needed');
 });
-test('missing details never count as finished', () => {
-  assert.equal(setupStatus(account('pending', undefined)), 'action_needed');
+test('a missing answer never counts as finished', () => {
+  assert.equal(setupStatus(account(undefined)), 'action_needed');
   assert.equal(setupStatus({ id: 'acct_test' }), 'action_needed');
 });

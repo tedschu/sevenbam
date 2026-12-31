@@ -10,7 +10,7 @@ import { setupStatus, type StripeAccount } from './status.ts';
 const StripeUrl = 'https://api.stripe.com/v2/core';
 const StripeVersion = '2026-12-16.endive';
 const TimeoutMs = 15_000;
-const Includes = ['configuration.merchant', 'requirements'];
+const Includes = ['configuration.merchant'];
 
 function bad(status: number, error: string) {
   return Response.json({ error }, { status });
