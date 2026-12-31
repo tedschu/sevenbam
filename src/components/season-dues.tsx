@@ -1,9 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
-import { Button, GradientButton, IconButton, Pill } from '@/components/kit/controls';
+import { Button, GradientButton, IconButton, Pill, TextLink } from '@/components/kit/controls';
 import { Card, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
 import { type DuesSetup, fetchDuesSetup, openDuesSetup, refreshDuesSetup } from '@/lib/dues-setup';
@@ -25,6 +25,9 @@ const body = [text.body, { color: colors.inkMuted }];
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
 
+/** Organizers hold a full Stripe account of their own, so they sign in there themselves. */
+const openStripe = () => void Linking.openURL('https://dashboard.stripe.com/').catch(() => {});
+
 /** The way in from league settings. Draws nothing unless dues are on for this league. */
 export function SeasonDuesCard({ leagueId, onOpen }: { leagueId: string; onOpen: () => void }) {
   const [setup, setSetup] = useState<DuesSetup | null>(null);
@@ -42,6 +45,9 @@ export function SeasonDuesCard({ leagueId, onOpen }: { leagueId: string; onOpen:
       <Text style={heading}>Season dues</Text>
       <Pill {...pills[setup.status]} />
       <Button label="Open season dues" variant="outline" onPress={onOpen} />
+      {setup.is_payee && setup.status === 'ready' ? (
+        <TextLink label="Open Stripe dashboard" onPress={openStripe} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
+      ) : null}
     </Card>
   );
 }
@@ -138,7 +144,11 @@ export function SeasonDuesScreen({ league, onBack }: {
               {setup.payee_name ?? 'Another organizer'} receives this league’s dues. Only they can change the Stripe account.
             </Text>
           ) : setup.status === 'ready' ? (
-            <Text style={body}>Your Stripe account can take card payments.</Text>
+            <>
+              <Text style={body}>Your Stripe account can take card payments.</Text>
+              <Button label="Open Stripe dashboard" variant="outline" onPress={openStripe} />
+              <Text style={small}>See payouts, card payments and refunds. Sign in with the email you used to set up Stripe.</Text>
+            </>
           ) : setup.status === 'reviewing' ? (
             <>
               <Text style={body}>Stripe is checking your details. There is nothing you need to do right now.</Text>
