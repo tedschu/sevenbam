@@ -23,7 +23,10 @@ export function DrawOptions({ session, going, busy, cancel, draw }: {
 }) {
   const [rule, setRule] = useState(session.table_rule);
   const [error, setError] = useState('');
-  const count = (going ?? 0) + (session.pool?.people.filter(p => p.seated_at !== null).length ?? 0);
+  // Nobody who owes dues is drawn, including a substitute who already has a seat.
+  const unpaid = session.unpaid ?? [];
+  const count = (going ?? 0) - unpaid.filter(p => p.would_play).length
+    + (session.pool?.people.filter(p => p.seated_at !== null && !unpaid.some(u => u.profile_id === p.id)).length ?? 0);
   const n = Math.ceil(count / SEATS_PER_MATCH);
   const missing = n * SEATS_PER_MATCH - count;
   const sizes = Array.from({ length: n }, (_, i) => rule === 'pack'
@@ -47,7 +50,7 @@ export function DrawOptions({ session, going, busy, cancel, draw }: {
         Reshuffling replaces manual moves, keeps seated substitutes and closes pool posts.
         {session.subs_open > 0 ? ' All remaining openings will appear on Find a League until the meetup starts.' : ' Open seats stay private.'}
       </ThemedText>}
-      {going !== undefined && count === 0 && !session.tables && <ThemedText type="small">No players are going yet.</ThemedText>}
+      {going !== undefined && count === 0 && !session.tables && <ThemedText type="small">{going ? 'Nobody who is going has paid their dues yet.' : 'No players are going yet.'}</ThemedText>}
       {!!error && <ThemedText accessibilityRole="alert" type="smallBold">{error}</ThemedText>}
       <GradientButton label={session.tables ? 'Confirm reshuffle' : 'Confirm draw'} busy={busy} disabled={!session.tables && (going === undefined || count === 0)}
         onPress={() => draw(rule).catch(e => setError(e instanceof Error ? e.message : 'Could not draw tables.'))} />

@@ -6,13 +6,15 @@ import { FilterChip } from '@/components/kit/filters';
 import { InsetWell } from '@/components/kit/layout';
 import { ThemedText } from '@/components/themed-text';
 import { colors } from '@/constants/design';
+import type { UnpaidPlayer } from '@/lib/pay-dues';
 import { changePool, type PoolAction, type PoolBoard } from '@/lib/substitute-pool';
 
 export function SubstitutePool({
-  sessionId, board, userId, organizer, drawn, published, canceled, refresh, onPublic,
+  sessionId, board, unpaid = [], userId, organizer, drawn, published, canceled, refresh, onPublic,
 }: {
   sessionId: string;
   board: PoolBoard;
+  unpaid?: UnpaidPlayer[];
   userId: string;
   organizer: boolean;
   drawn: boolean;
@@ -28,6 +30,7 @@ export function SubstitutePool({
   const [picked, setPicked] = useState<string | null>(null);
   const { people, tables, notices } = board;
   const me = people.find(p => p.id === userId);
+  const owes = (id: string) => unpaid.some(p => p.profile_id === id);
   const available = people.filter(p => p.reply === 'available');
   const confirmed = people.filter(p => p.reply === 'confirmed');
   const waiting = people.filter(p => p.reply === null);
@@ -110,7 +113,7 @@ export function SubstitutePool({
       ) : (
         <>
           {!filled && <ThemedText type="small" style={{ color: colors.ink }}>
-            {me.reply === 'available' ? 'The organizer can seat you. You can also claim a posted seat.'
+            {me.reply === 'available' ? owes(userId) ? 'The organizer can seat you once your dues are paid.' : 'The organizer can seat you. You can also claim a posted seat.'
               : me.reply === 'unavailable' ? 'You’re unavailable for this meetup.'
               : 'Let the organizer know if you can play. Availability alone doesn’t reserve a seat.'}
           </ThemedText>}
@@ -121,7 +124,7 @@ export function SubstitutePool({
           {!filled && !posted.length && <ThemedText type="small" style={{ color: colors.inkMuted }}>No pool seats posted yet.</ThemedText>}
         </>
       ))}
-      {!canceled && me?.seated_at === null && posted.map(t => (
+      {!canceled && me?.seated_at === null && !owes(userId) && posted.map(t => (
         <Button key={t.id} variant="dark" disabled={busy || me?.reply === 'unavailable'}
           label={`Claim seat · Table ${t.number} (${t.posted} open)`} onPress={() => run('claim', t.id)} />
       ))}
@@ -136,8 +139,8 @@ export function SubstitutePool({
           )}
           {available.map(person => (
             <View key={person.id} style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-              <ThemedText type="small" style={{ flex: 1 }}>{person.name}</ThemedText>
-              {tables.length === 1 ? (
+              <ThemedText type="small" style={{ flex: 1 }}>{person.name}{owes(person.id) ? ' · Dues not paid' : ''}</ThemedText>
+              {owes(person.id) ? null : tables.length === 1 ? (
                 <Button variant="outline" size="xs" disabled={busy}
                   label={`Seat at Table ${tables[0].number}`}
                   onPress={() => run('assign', tables[0].id, person.id)} />
