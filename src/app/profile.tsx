@@ -1,3 +1,4 @@
+import { TableEmailPreference } from '@/components/automatic-reminders';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
@@ -534,9 +535,7 @@ export default function ProfileScreen() {
       <View style={{ gap: 8 }}>
         <SectionHeader title="Email alerts" />
         <Card gap={16}>
-          <AlertRow
-            label="Table and substitute updates"
-            detail="Full tables, substitute openings and seat confirmations."
+          <TableEmailPreference
             value={alerts.game_is_on}
             onValueChange={setAlert('game_is_on')}
           />

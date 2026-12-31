@@ -18,7 +18,7 @@ import { createClient } from '@supabase/supabase-js';
 
 /** The two switches on `notification_settings`, and the only values the link may carry. */
 const Switches: Record<string, string> = {
-  game_is_on: 'emails telling you a game you are in has four players',
+  game_is_on: 'table updates, substitute notices and availability reminders',
   someone_drops_out: 'emails telling you somebody has dropped out of a game you are in',
 };
 

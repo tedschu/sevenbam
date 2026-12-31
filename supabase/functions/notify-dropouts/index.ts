@@ -15,6 +15,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
+import { availabilityEmail } from './availability-email.ts';
 import { renderPoolEmail } from './pool-email.ts';
 
 const ResendUrl = 'https://api.resend.com/emails';
@@ -28,9 +29,10 @@ const MaxAttempts = 5;
 const AppOrigin = Deno.env.get('APP_ORIGIN') ?? 'https://tschusters-team-mahjong.expo.app';
 
 type Pending = {
+  reminder_role?: Parameters<typeof availabilityEmail>[5];
   attempts: number;
   id: string;
-  kind: 'dropout' | 'match_full' | 'match_reopened' | 'pool';
+  kind: 'dropout' | 'match_full' | 'match_reopened' | 'pool' | 'availability';
   pool_message: string | null;
   deliverable?: boolean;
   pool_event?: Parameters<typeof renderPoolEmail>[0]['event'];
@@ -67,6 +69,7 @@ const SwitchFor: Record<Pending['kind'], string> = {
   match_reopened: 'someone_drops_out',
   match_full: 'game_is_on',
   pool: 'game_is_on',
+  availability: 'game_is_on',
 };
 
 /**
@@ -315,6 +318,11 @@ function compose(row: Pending) {
     });
   }
   switch (row.kind) {
+    case 'availability': {
+      const zone = zoneOf(row);
+      return availabilityEmail(row.league_name ?? 'your league', formatDay(row.date_time, zone),
+        formatWhen(row.date_time, zone), greeting(row), AppOrigin, row.reminder_role);
+    }
     case 'match_full':
       return composeMatchFull(row);
     case 'match_reopened':
@@ -342,7 +350,10 @@ async function send(apiKey: string, from: string, row: Pending) {
 
   const response = await fetch(ResendUrl, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json',
+      ...(row.kind === 'availability' ? { 'Idempotency-Key': 'availability/' + row.id } : {}),
+    },
     body: JSON.stringify({
       from,
       to: [row.recipient_email],
@@ -404,7 +415,13 @@ Deno.serve(async () => {
       // An earlier send in this batch may have taken long enough for
       // another claim to replace the queued count. Recheck before sending.
       let current = row;
-      if (row.pool_message) {
+      if (row.kind === 'availability') {
+        const { data, error } = await supabase.rpc('pending_availability', { p_id: row.id }).maybeSingle();
+        if (error) throw error;
+        if (!data) continue;
+        const fresh = data as { notification: Pending; reminder_role: Pending['reminder_role'] };
+        current = { ...fresh.notification, reminder_role: fresh.reminder_role };
+      } else if (row.pool_message) {
         const { data, error } = await supabase.from('pending_notifications')
           .select('*').eq('id', row.id).maybeSingle();
         if (error) throw error;

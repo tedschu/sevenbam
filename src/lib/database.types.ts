@@ -77,6 +77,12 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      league_reminders: {
+        Row: { league_id: string; hours_before: number }
+        Insert: { league_id: string; hours_before: number }
+        Update: { hours_before?: number }
+        Relationships: []
+      }
       league_members: {
         Row: {
           is_regular: boolean

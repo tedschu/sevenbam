@@ -19,6 +19,7 @@ import {
   View,
 } from 'react-native';
 
+import { AutomaticReminders } from '@/components/automatic-reminders';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
@@ -1302,6 +1303,7 @@ export function LeagueDetail({
           small
         />
 
+        {canRun && <AutomaticReminders key={league.id} leagueId={league.id} />}
         {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
             season={activeSeason.name}
