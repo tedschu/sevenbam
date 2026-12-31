@@ -899,6 +899,11 @@ export type Database = {
         Args: Record<never, never>
         Returns: { id: string; league_id: string; league_name: string; player_name: string | null; note: string; reply: string | null; sent: boolean }[]
       }
+      league_dues_setup: {
+        Args: { p_league: string }
+        Returns: { status: string; payee_name: string | null; is_payee: boolean }[]
+      }
+      claim_league_dues: { Args: { p_league: string }; Returns: undefined }
       send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
