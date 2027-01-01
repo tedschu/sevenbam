@@ -11,6 +11,11 @@ export function setupSteps(hasMeetup: boolean, hasPlayers: boolean): { meetups: 
   };
 }
 
+/** Inviting is the organizer's part. Waiting for somebody to join is not, so it never holds up setup. */
+export function hasInvited(members: number, outreach: { sent: readonly unknown[]; linkShared: boolean } | null): boolean {
+  return members > 1 || !!outreach && (outreach.sent.length > 0 || outreach.linkShared);
+}
+
 type Dated = { id: string; date_time: string; time_zone: string | null; canceled_at: string | null };
 
 /** "January to March, 8 meetups". Canceled meetups are left out. */

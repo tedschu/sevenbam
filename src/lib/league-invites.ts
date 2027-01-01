@@ -13,6 +13,20 @@ export async function fetchSentInvites(league: string) {
   return data as SentInvite[];
 }
 
+/** Who an organizer has reached out to so far. */
+export type Outreach = { sent: SentInvite[]; linkShared: boolean };
+
+export async function fetchOutreach(league: string): Promise<Outreach> {
+  const [sent, shared] = await Promise.all([fetchSentInvites(league), supabase.rpc('league_link_shared', { p_league: league })]);
+  if (shared.error) throw shared.error;
+  return { sent, linkShared: shared.data };
+}
+
+export async function markLinkShared(league: string) {
+  const { error } = await supabase.rpc('mark_league_link_shared', { p_league: league });
+  if (error) throw error;
+}
+
 /** Resolves to false when the invite is saved but its email did not go out. */
 export async function invitePlayer(league: string, email: string) {
   const { data, error } = await supabase.functions.invoke<{ status: string; message?: string }>('invite-player', { body: { league, email } });

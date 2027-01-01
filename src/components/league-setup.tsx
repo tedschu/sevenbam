@@ -46,7 +46,7 @@ export function LeagueChecklist({ leagueId, lines, panels, prices, onOpenDues, s
         {steps.meetups !== 'done' ? season : open === 'season' ? panels.season : null}
       </StepRow>
       <StepRow line wide={steps.players === 'done'} state={steps.players} number={3} title="Invite your players"
-        detail={steps.players === 'done' ? lines.members : 'Everyone joins as a regular. You can change that later.'}
+        detail={steps.players === 'done' ? lines.members : 'They choose regular or substitute when they join.'}
         action={steps.players === 'done' ? edit('members', 'members') : undefined}>
         {steps.players !== 'done' ? invite : open === 'members' ? panels.members : null}
       </StepRow>
