@@ -19,7 +19,9 @@ begin
     or exists(select from public.shared_registrations where season_id=target.id) then
     raise exception 'This season has meetups or shared registrations and cannot be removed.';
   end if;
+  -- Stripe can confirm a payment late, so even an abandoned attempt is kept.
   if exists(select from public.season_dues where season_id=target.id)
+    or exists(select from public.dues_checkouts where season_id=target.id)
     or exists(select from public.dues_payments where season_id=target.id) then
     raise exception 'This season has dues or payment history and cannot be removed.';
   end if;

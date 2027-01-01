@@ -1,4 +1,3 @@
-import { RemoveSeason } from '@/components/remove-season';
 import { AttendanceChoice, AttendanceList, OrganizerGuide, RoleSummary } from '@/components/meetup-planning';
 import { AttendanceRetry } from '@/components/attendance-retry';
 import { organizerAttendance } from '@/lib/organizer-attendance';
@@ -56,6 +55,7 @@ import {
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { MyDuesCard } from '@/components/pay-dues';
+import { RemoveSeason } from '@/components/remove-season';
 import { SeasonDuesCard } from '@/components/season-dues';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';

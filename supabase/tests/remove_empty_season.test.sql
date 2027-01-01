@@ -107,5 +107,14 @@ begin
   exception when raise_exception then
     if sqlerrm not like 'This season has dues%' then raise; end if;
   end;
+  -- Dues are off again, but Stripe could still confirm this attempt.
+  begin
+    insert into public.dues_checkouts(season_id,profile_id,kind,amount_cents,fee_cents,stripe_account_id,status,expires_at)
+      values(third,f.player,'regular',1000,50,'acct_test','open',now()-interval '1 hour');
+    perform public.remove_empty_season(third,'Season 3',f.season);
+    raise exception 'Lost a card payment attempt';
+  exception when raise_exception then
+    if sqlerrm not like 'This season has dues%' then raise; end if;
+  end;
 end $$;
 rollback;
