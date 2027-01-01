@@ -4,7 +4,41 @@ Apple rejected the first iOS submission under Guideline 2.1, Information Needed:
 developer account with no review history, asked to explain the app and show it running.
 Not a policy finding. Nothing in the app was called out.
 
-## Done in App Store Connect
+## Notes for 1.1.0
+
+Version 1.1.0 is the first with card payments, so the notes from the first submission
+are out of date. They say there is no payment processor. Replace the Notes field with
+this text before submitting, and attach a recording of the payment flow. Do not show
+card details in the recording.
+
+    2. PURPOSE AND AUDIENCE
+    SEVEN BAM helps American mahjong players find a league and helps the volunteers who organize leagues run them. Organizers set up a season of meetups, and the app seats players into tables of four, collects each table's scores and keeps the standings.
+    Audience: adult recreational mahjong players, 18 and over, largely 45 and older. Nothing is directed at children.
+    The app is free to download and use, with no in-app purchases, subscriptions, paid digital content or advertising. It has no gambling, betting or stakes, real or simulated. A score is the point total a player types in after a game, used only for standings.
+
+    3. LEAGUE DUES (NEW IN 1.1.0)
+    Some leagues collect season dues. Dues pay for taking part in a league that meets in person, such as at a library. They do not unlock any digital content or app features, so under Guideline 3.1.3(e) they are paid by card instead of in-app purchase. Payment happens on a Stripe page, and the money goes to the league's organizer. Seven Bam keeps a 5% service fee. The app never sees or stores card numbers.
+    Dues are available to a small number of leagues so far, so the demo account does not show them. A recording of the payment flow is attached.
+
+    4. ACCESS AND MAIN FEATURES
+    The demo account is in the Sign-In fields, loaded with a league, meetups, past games with scores and other members. It organizes its league, so the organizer tools are visible.
+    Leagues: the demo league's meetups, attendance, tables, scores, members and standings. Schedule: your own tables. Find a League: public leagues and open substitute seats. Leaderboard: rankings. Profile: your details, email alerts, Report a problem, and Delete my account.
+    New in 1.1.0: organizers can invite a player by email, which sends one email per invite. The player can accept or decline in the app, and chooses to join as a regular or a substitute.
+    User-generated content: no public feed, posting, messaging, commenting or chat. Other members see a display name, photo, home town, league name, and a venue name or note on a meetup.
+
+    5. EXTERNAL SERVICES
+    Supabase: accounts, data and server functions. Sign in with Apple, Google Sign-In, or email and password. Stripe: card payments for league dues, on Stripe's own pages. Google Places: venue and town search, called by our server. Google Maps links to open an address. Resend: account and league emails. Expo and EAS: build tools. No analytics or advertising SDKs, no AI service, no data brokers.
+
+    6. REGIONS AND THIRD-PARTY MATERIAL
+    Behavior is the same in every region, in English only. The app carries no mahjong rules content and does not reproduce the National Mah Jongg League card or any copyrighted hand list. SEVEN BAM is our own name and the artwork is our own. Published by Far West LLC.
+
+App privacy answers to check at the same time:
+
+- **Purchase History**: collected, linked to the person, used for app functionality,
+  not used for tracking. The app keeps who paid, how much and when.
+- **Payment Info**: not collected. Card details are entered on Stripe's page.
+
+## Done in App Store Connect for the first submission
 
 - **App Review Information, Notes field**: filled and saved with answers 2 to 6. Apple
   asked for the information to live there for future submissions, so keep it current
