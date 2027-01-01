@@ -169,6 +169,7 @@ export function NeedsSubCard({
 /** A league, on Find a League and on the Leagues list. */
 export function LeagueRowCard({
   name,
+  badge,
   status,
   meta,
   onPress,
@@ -177,6 +178,8 @@ export function LeagueRowCard({
   muted = false,
 }: {
   name: string;
+  /** Your part in the league, as a label in place of the LEAGUE line. */
+  badge?: { label: string; tone: PillTone };
   /** "Full", "Meets soon" — whatever qualifies the LEAGUE label. */
   status?: string;
   meta: string;
@@ -195,7 +198,7 @@ export function LeagueRowCard({
   const chip = compact ? 44 : 52;
 
   const row = (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name}, ${meta}`}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={[name, badge?.label, meta].filter(Boolean).join(', ')}>
       <View
         style={{
           flexDirection: 'row',
@@ -214,21 +217,23 @@ export function LeagueRowCard({
           <Icon name="trophyHandles" size={compact ? 22 : 26} color={pillTones.league.fg} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text
-            style={{
-              fontFamily: fonts.semibold,
-              fontSize: 11,
-              lineHeight: 14,
-              letterSpacing: 0.88,
-              color: pillTones.league.fg,
-            }}>
-            LEAGUE
-            {status ? (
-              <Text style={{ fontFamily: fonts.regular, letterSpacing: 0, color: colors.inkMuted }}>
-                {`  · ${status}`}
-              </Text>
-            ) : null}
-          </Text>
+          {badge ? <Pill {...badge} /> : (
+            <Text
+              style={{
+                fontFamily: fonts.semibold,
+                fontSize: 11,
+                lineHeight: 14,
+                letterSpacing: 0.88,
+                color: pillTones.league.fg,
+              }}>
+              LEAGUE
+              {status ? (
+                <Text style={{ fontFamily: fonts.regular, letterSpacing: 0, color: colors.inkMuted }}>
+                  {`  · ${status}`}
+                </Text>
+              ) : null}
+            </Text>
+          )}
           <Text style={[text.cardTitle, { color: colors.ink }]}>{name}</Text>
           <Text style={[text.meta, { color: colors.inkMuted }]}>{meta}</Text>
         </View>
