@@ -1661,6 +1661,8 @@ export function LeagueDetail({
                   fetchPlaceDetails(suggestion.placeId).then((details) => {
                     setSessionAt(details.location);
                     setSessionZone(details.timeZone);
+                    // The full address, unless another venue was chosen meanwhile.
+                    setSessionDetail((now) => now === suggestion.secondaryText ? details.address ?? now : now);
                   });
                 }}
                 placeholder="Where everyone meets"

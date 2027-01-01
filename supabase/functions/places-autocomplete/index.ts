@@ -27,7 +27,7 @@ const DetailsUrl = 'https://places.googleapis.com/v1/places';
  * is composed by a function running in UTC — so without this a 7pm game goes out as
  * "12:00 AM UTC" to everybody invited to it.
  */
-const DetailsFieldMask = 'location,timeZone';
+const DetailsFieldMask = 'location,timeZone,formattedAddress';
 
 /** Google's ids are opaque but bounded; anything longer is not one. */
 const MaxPlaceId = 300;
@@ -109,6 +109,7 @@ async function lookupLocation(apiKey: string, placeId: string) {
   const payload = (await upstream.json()) as {
     location?: { latitude?: number; longitude?: number };
     timeZone?: { id?: string };
+    formattedAddress?: string;
   };
 
   const latitude = payload.location?.latitude;
@@ -119,14 +120,17 @@ async function lookupLocation(apiKey: string, placeId: string) {
   // stores them on different columns for different reasons.
   const timeZone = typeof payload.timeZone?.id === 'string' ? payload.timeZone.id : null;
 
+  // A suggestion's own second line leaves out the street number. This has it.
+  const address = typeof payload.formattedAddress === 'string' ? payload.formattedAddress : null;
+
   // A place with no position is not an error — some ids genuinely have none —
   // but it must not come back as a pair of zeros, which is a real spot in the
   // Atlantic. Null, and the caller stores nothing.
   if (typeof latitude !== 'number' || typeof longitude !== 'number') {
-    return Response.json({ location: null, timeZone });
+    return Response.json({ location: null, timeZone, address });
   }
 
-  return Response.json({ location: { latitude, longitude }, timeZone });
+  return Response.json({ location: { latitude, longitude }, timeZone, address });
 }
 
 /**
