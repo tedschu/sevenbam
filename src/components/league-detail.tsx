@@ -4,7 +4,7 @@ import { organizerAttendance } from '@/lib/organizer-attendance';
 import { shareInviteLink } from '@/lib/share-invite';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import * as Clipboard from 'expo-clipboard';
-import { SharedMeetupControls, SharedRegistrationSetup } from '@/components/shared-registration-controls';
+import { SharedMeetupControls } from '@/components/shared-registration-controls';
 import { createSharedRegistration, fetchSharedRegistrations, removeSharedRegistration, setSharedRegistrationAttendance, type SharedChoice, type SharedRegistration } from '@/lib/shared-registration-api';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -54,6 +54,7 @@ import {
   text as designText,
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
+import { MemberList } from '@/components/member-list';
 import { MyDuesCard } from '@/components/pay-dues';
 import { RemoveSeason } from '@/components/remove-season';
 import { SeasonDuesCard } from '@/components/season-dues';
@@ -274,7 +275,6 @@ export function LeagueDetail({
   const memberRole = myPair
     ? 'You share a seat with ' + memberName(myPair.first_player === userId ? myPair.second_player : myPair.first_player)
     : [membership?.is_regular && 'Regular player', membership?.is_substitute && 'League substitute'].filter(Boolean).join(' · ');
-  const [unlinkPair,setUnlinkPair] = useState<string|null>(null);
 
   const offsets = useRef<Record<string, number>>({});
   const jumpTo = (key: string) => {
@@ -290,7 +290,6 @@ export function LeagueDetail({
   const scrollRef = useRef<ScrollView>(null);
   const scrollToEditor = useRef(false);
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
-  const [removeMember, setRemoveMember] = useState<LeagueMember | null>(null);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -574,14 +573,14 @@ export function LeagueDetail({
   const addShared = async (first:string, second:string) => {
     if (!seasonId) return false;
     setBusy('shared-create');
-    try { await createSharedRegistration(seasonId,first,second); await reloadSessions(); setMemberError(null); setMemberSuccess('Shared registration created.'); return true; }
-    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not create shared registration.');return false;}
+    try { await createSharedRegistration(seasonId,first,second); await reloadSessions(); setMemberError(null); setMemberSuccess('Shared membership created.'); return true; }
+    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not create the shared membership.');return false;}
     finally{setBusy(null);}
   };
   const unlinkShared = async (pair:SharedRegistration) => {
     setBusy('shared-remove');
-    try {await removeSharedRegistration(pair.id);await reloadSessions();setUnlinkPair(null);setMemberError(null);setMemberSuccess('Shared registration removed.');}
-    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not remove shared registration.');}
+    try {await removeSharedRegistration(pair.id);await reloadSessions();setMemberError(null);setMemberSuccess('Shared membership ended.');return true;}
+    catch(cause){setMemberError(cause instanceof Error?cause.message:'Could not end the shared membership.');return false;}
     finally{setBusy(null);}
   };
   const answerShared = async (session:LeagueSession,pair:SharedRegistration,choice:SharedChoice) => {
@@ -1157,31 +1156,32 @@ export function LeagueDetail({
       await updateLeagueMember(league.id, member.profile_id, changes);
       await Promise.all([load(), reloadSessions()]);
       onChanged();
-      setError(null);
+      setMemberError(null);
     } catch (cause) {
       // The trigger's refusal is written for a person to read, so it is shown as
       // it comes rather than flattened into "could not change the role".
-      setError(cause instanceof Error ? cause.message : 'Could not change that role.');
+      setMemberError(cause instanceof Error ? cause.message : 'Could not change that role.');
     } finally {
       setBusy(null);
     }
   };
 
-  const confirmMemberRemoval = async () => {
-    if (!canRun || !removeMember) return;
+  const confirmMemberRemoval = async (removeMember: LeagueMember) => {
+    if (!canRun) return false;
     setBusy(`role-${removeMember.profile_id}`);
     setMemberError(null);
     setMemberSuccess(null);
     try {
       const released = await removeLeagueMember(league.id, removeMember.profile_id);
       setMemberSuccess(`${removeMember.profile?.name ?? 'Member'} removed.${released ? ` ${released} upcoming ${released === 1 ? 'seat released' : 'seats released'}.` : ''}`);
-      setRemoveMember(null);
       await Promise.all([load(), reloadSessions()]);
       setOpenSeating(null);
       setPlacing(null);
       onChanged();
+      return true;
     } catch (cause) {
       setMemberError(cause instanceof Error ? cause.message : 'Could not remove this member.');
+      return false;
     } finally {
       setBusy(null);
     }
@@ -1248,7 +1248,6 @@ export function LeagueDetail({
    * from the roster rather than tracked separately so it cannot disagree with the
    * rows the buttons are drawn on.
    */
-  const organizers = members.filter((member) => member.role === 'organizer');
 
   /**
    * Hidden the moment it is dismissed rather than after the write comes back, so
@@ -2346,7 +2345,7 @@ export function LeagueDetail({
       ) : null}
 
       <View onLayout={e => { offsets.current.members = e.nativeEvent.layout.y; }}>
-        <PageSection title="Members" subtitle={canRun ? 'Invite players and choose how they play' : 'Who plays in this league'} />
+        <PageSection title="Members" subtitle={canRun ? 'Invite players, and tap anyone to change how they play' : 'Who plays in this league'} />
       </View>
       {isOrganizer ? (
         <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
@@ -2379,134 +2378,27 @@ export function LeagueDetail({
       ) : null}
 
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-        <View style={{ gap: 6 }}>
-          <ThemedText type="defaultSemiBold" accessibilityRole="header">
-            {canRun ? 'Manage player roles' : 'Player roles'}
-          </ThemedText>
-          <ThemedText type="small">
-            Regular players are included in each table draw unless they mark themselves absent.
-            Substitutes can fill open seats. Organizers can manage the league whether or not they play.
-          </ThemedText>
-          {canRun && (
-            <ThemedText type="small" themeColor="textSecondary">
-              Role changes take effect the next time tables are drawn.
-            </ThemedText>
-          )}
-        </View>
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
-        {activeSeason && pairs.length>0 && <InsetWell style={{gap:8}}>
-          <ThemedText type="defaultSemiBold">Shared registrations · {activeSeason.name}</ThemedText>
-          <ThemedText type="small">{members.filter(m=>m.is_regular).length-pairs.filter(p=>members.some(m=>m.profile_id===p.first_player&&m.is_regular)&&members.some(m=>m.profile_id===p.second_player&&m.is_regular)).length} regular registered seats</ThemedText>
-          {pairs.map(pair=><View key={pair.id} style={{gap:6}}>
-            <ThemedText type="defaultSemiBold">{memberName(pair.first_player)} & {memberName(pair.second_player)}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">One registration · combined season points</ThemedText>
-            {canRun&&activeSeason.status==='active'&&(unlinkPair===pair.id?<>
-              <ThemedText type="small">End this partnership? Both players will attend individually. Past shared scores and existing seats will stay in place.</ThemedText>
-              <Button label="Confirm removal" variant="danger" disabled={!!busy} onPress={()=>unlinkShared(pair)}/>
-              <Button label="Cancel" variant="plain" disabled={!!busy} onPress={()=>setUnlinkPair(null)}/>
-            </>:<TextLink label="Remove shared registration" onPress={()=>setUnlinkPair(pair.id)} />)}
-          </View>)}
-        </InsetWell>}
-        {canRun && activeSeason?.status === 'active' && currentSchedule?.shared && (
-          <SharedRegistrationSetup
-            key={activeSeason.id}
-            available={members.filter(m=>m.is_regular&&!pairs.some(p=>p.first_player===m.profile_id||p.second_player===m.profile_id)).map(m=>({id:m.profile_id,name:m.profile?.name??'Unnamed member'}))}
-            busy={!!busy}
-            onCreate={addShared}
-            hint={
-              <ThemedText type="small">
-                Two regular players can take turns using one seat and share one spot in the season standings.
-              </ThemedText>
-            }
-          />
-        )}
-        {members.map((member, index) => {
-          const theyOrganize = member.role === 'organizer';
-          const isYou = member.profile_id === userId;
-          const hasPlayingRole = member.is_regular || member.is_substitute;
-          const canChangeRole = canRun && (!theyOrganize || (organizers.length > 1 && hasPlayingRole));
-          const saving = busy === `role-${member.profile_id}`;
-
-          return (
-            <View
-              key={member.profile_id}
-              style={[
-                { gap: 8 },
-                index > 0 && {
-                  borderTopWidth: 1,
-                  borderTopColor: designColors.divider,
-                  paddingTop: 12,
-                },
-              ]}>
-              <View style={styles.memberRow}>
-                <Avatar person={member.profile ?? { name: null }} size={40} ring={designColors.white} />
-                <View style={styles.memberName}>
-                  <ThemedText type="default">
-                    {member.profile?.name ?? 'Unnamed member'}
-                    {isYou ? ' (you)' : ''}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {[
-                      theyOrganize && (hasPlayingRole ? 'Organizer' : 'Non-playing organizer'),
-                      member.is_regular && (pairs.some(p=>p.first_player===member.profile_id||p.second_player===member.profile_id)?'Shared registration':'Regular player'),
-                      member.is_substitute && 'Substitute pool',
-                    ].filter(Boolean).join(' · ')}
-                  </ThemedText>
-                </View>
-                {saving ? (
-                  <ActivityIndicator />
-                ) : canChangeRole ? (
-                  <Button
-                    variant="plain"
-                    size="xs"
-                    label={theyOrganize ? (isYou ? 'Step down' : 'Make member') : 'Make organizer'}
-                    onPress={() => changeRole(member, { role: theyOrganize ? 'member' : 'organizer' })}
-                  />
-                ) : null}
-              </View>
-              {canRun ? (
-                <>
-                  <Toggle
-                    label="Regular player"
-                    labelColor={theme.text}
-                    value={member.is_regular}
-                    disabled={!!busy || (!theyOrganize && !member.is_substitute)}
-                    onValueChange={(is_regular) => changeRole(member, { is_regular })}
-                  />
-                  <Toggle
-                    label="Substitute pool"
-                    labelColor={theme.text}
-                    value={member.is_substitute}
-                    disabled={!!busy || (!theyOrganize && !member.is_regular)}
-                    onValueChange={(is_substitute) => changeRole(member, { is_substitute })}
-                  />
-                  {!theyOrganize && !isYou && (
-                    removeMember?.profile_id === member.profile_id ? (
-                      <InsetWell style={{ gap: 8 }}>
-                        <ThemedText type="defaultSemiBold">Remove {member.profile?.name ?? 'this member'}?</ThemedText>
-                        <ThemedText type="small">Their upcoming seats will be released and tablemates notified. Any shared partner will become a regular player. Past matches and scores stay in history. They can rejoin with a valid invitation or through a public league listing.</ThemedText>
-                        <Button label="Confirm removal" variant="danger" busy={saving} disabled={!!busy && !saving} onPress={confirmMemberRemoval} />
-                        <Button label="Keep member" variant="plain" disabled={!!busy} onPress={() => { setRemoveMember(null); setMemberError(null); }} />
-                      </InsetWell>
-                    ) : <TextLink label="Remove member" color={designColors.danger} onPress={() => {
-                      if (busy) return;
-                      setRemoveMember(member); setMemberError(null); setMemberSuccess(null);
-                    }} />
-                  )}
-                </>
-              ) : null}
-            </View>
-          );
-        })}
-
-        {/* Why the only organizer has no Step down button. Without this the
-            control is simply missing on your own row, which reads as a bug. */}
-        {canRun && organizers.length === 1 && isOrganizer ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            You are the only organizer. Make someone else an organizer before you step down.
-          </ThemedText>
-        ) : null}
+        <MemberList
+          leagueId={league.id}
+          members={members}
+          pairs={pairs}
+          plans={plans}
+          upcoming={chronological.filter(session => !session.canceled_at && !isPast(session))
+            .map(session => ({ id: session.id, when: formatWhen(session.date_time, session.time_zone) }))}
+          season={activeSeason}
+          canShare={!!currentSchedule?.shared}
+          canRun={canRun}
+          userId={userId}
+          busy={!!busy}
+          error={memberError}
+          clearError={() => setMemberError(null)}
+          onChangeRole={changeRole}
+          onRemove={confirmMemberRemoval}
+          onShare={addShared}
+          onEndShare={unlinkShared}
+        />
 
         {/* Writing to the league, for whoever runs it. Under the roster it reaches,
             and still offered on an archived league: telling members a season has
@@ -2897,15 +2789,6 @@ const styles = StyleSheet.create({
   },
   link: {
     fontFamily: 'monospace',
-  },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: 40,
-  },
-  memberName: {
-    flex: 1,
   },
   chips: {
     flexDirection: 'row',
