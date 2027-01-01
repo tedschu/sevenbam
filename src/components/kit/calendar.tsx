@@ -46,7 +46,9 @@ export function MonthCalendar({
   onMonthChange,
   selected,
   onSelectDate,
-  dotsByDay,
+  dotsByDay = {},
+  min,
+  bare = false,
 }: {
   /** Any date within the month to display. */
   month: Date;
@@ -54,8 +56,13 @@ export function MonthCalendar({
   selected: Date | null;
   onSelectDate: (day: Date) => void;
   /** Keyed by `dayKey`. */
-  dotsByDay: Record<string, CalendarDot[]>;
+  dotsByDay?: Record<string, CalendarDot[]>;
+  /** The first day that can be picked. Earlier ones are greyed out. */
+  min?: Date | null;
+  /** Without its own card and with shorter rows, for use inside a form. */
+  bare?: boolean;
 }) {
+  const cellHeight = bare ? 44 : 56;
   const first = startOfMonth(month);
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const today = new Date();
@@ -65,8 +72,8 @@ export function MonthCalendar({
   for (let day = 1; day <= daysInMonth; day++) cells.push(new Date(month.getFullYear(), month.getMonth(), day));
   while (cells.length % 7 !== 0) cells.push(null);
 
-  return (
-    <Card gap={14}>
+  const body = (
+    <>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <IconButton
           icon="chevronLeft"
@@ -93,24 +100,26 @@ export function MonthCalendar({
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
         {cells.map((date, index) => {
-          if (!date) return <View key={index} style={{ width: `${100 / 7}%`, height: 56 }} />;
+          if (!date) return <View key={index} style={{ width: `${100 / 7}%`, height: cellHeight }} />;
 
           const dots = dotsByDay[dayKey(date)] ?? [];
           const hasEvents = dots.length > 0;
           const isSelected = Boolean(selected && sameDay(date, selected));
           const isToday = sameDay(date, today);
+          const tooEarly = Boolean(min && date < new Date(min.getFullYear(), min.getMonth(), min.getDate()));
 
           return (
             <Pressable
               key={index}
               onPress={() => onSelectDate(date)}
+              disabled={tooEarly}
               accessibilityRole="button"
               accessibilityLabel={
                 date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) +
                 (hasEvents ? `, ${dots.length} ${dots.length === 1 ? 'game' : 'games'}` : '')
               }
-              accessibilityState={{ selected: isSelected }}
-              style={{ width: `${100 / 7}%`, height: 56, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+              accessibilityState={{ selected: isSelected, disabled: tooEarly }}
+              style={{ width: `${100 / 7}%`, height: cellHeight, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
               <View
                 style={{
                   width: 32,
@@ -134,13 +143,13 @@ export function MonthCalendar({
                     text.body,
                     {
                       fontFamily: hasEvents && !isSelected ? fonts.semibold : fonts.regular,
-                      color: isSelected ? colors.white : hasEvents ? colors.link : colors.ink,
+                      color: isSelected ? colors.white : tooEarly ? colors.placeholder : hasEvents ? colors.link : colors.ink,
                     },
                   ]}>
                   {date.getDate()}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 3, height: 6 }}>
+              {bare ? null : <View style={{ flexDirection: 'row', gap: 3, height: 6 }}>
                 {dots.slice(0, 3).map((dot, dotIndex) => (
                   <View
                     key={dotIndex}
@@ -152,11 +161,12 @@ export function MonthCalendar({
                     }}
                   />
                 ))}
-              </View>
+              </View>}
             </Pressable>
           );
         })}
       </View>
-    </Card>
+    </>
   );
+  return bare ? <View style={{ gap: 8 }}>{body}</View> : <Card gap={14}>{body}</Card>;
 }

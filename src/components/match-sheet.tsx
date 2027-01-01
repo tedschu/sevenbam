@@ -4,6 +4,7 @@ import { Text, TextInput, View } from 'react-native';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { Button, GradientButton, Toggle } from '@/components/kit/controls';
+import { DateField } from '@/components/kit/date-field';
 import { FilterChip } from '@/components/kit/filters';
 import { Sheet } from '@/components/kit/sheet';
 import { colors, leagueEdge, radius, text } from '@/constants/design';
@@ -308,18 +309,12 @@ export function MatchSheet({
             </Text>
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1, gap: 6 }}>
+          <View style={{ gap: 20 }}>
+            <View style={{ gap: 6 }}>
               <Text style={fieldLabel}>DATE</Text>
-              <TextInput
-                value={date}
-                onChangeText={setDate}
-                placeholder="2026-08-15"
-                placeholderTextColor={colors.placeholder}
-                style={fieldInput}
-              />
+              <DateField label="Match date" value={date} onChange={setDate} />
             </View>
-            <View style={{ flex: 1, gap: 6 }}>
+            <View style={{ gap: 6 }}>
               <Text style={fieldLabel}>TIME</Text>
               <TextInput
                 value={time}
@@ -334,7 +329,7 @@ export function MatchSheet({
 
           {date.length > 0 && time.length > 0 && at === null ? (
             <Text style={[text.meta, { color: colors.danger }]}>
-              Use YYYY-MM-DD and a time like 6:30 pm.
+              Choose a date, and a time like 6:30 pm.
             </Text>
           ) : null}
 

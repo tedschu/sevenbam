@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 
 import { DuesActions, duesDetail, duesStates } from '@/components/dues-actions';
 import { Button, GradientButton, Pill, TextLink } from '@/components/kit/controls';
+import { DateField } from '@/components/kit/date-field';
 import { FilterChip } from '@/components/kit/filters';
 import { Card, SectionHeader } from '@/components/kit/layout';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
@@ -64,7 +65,7 @@ function PriceForm({ season, settings, ready, onSaved }: {
     if (r === null && s === null && b === null) return setError('Set at least one price.');
     if (e !== null && (r === null || e >= r)) return setError('The early bird price must be lower than the regular price.');
     const ends = e === null ? null : endOfDay(until);
-    if (e !== null && !ends) return setError('Enter the last early bird day as YYYY-MM-DD.');
+    if (e !== null && !ends) return setError('Choose the last early bird day.');
     void run(() => saveSeasonDues(season, { p_regular: r, p_early_bird: e, p_early_bird_until: ends, p_shared: s, p_substitute: b, p_covers: covers }));
   };
 
@@ -81,7 +82,12 @@ function PriceForm({ season, settings, ready, onSaved }: {
         <Field label="Early bird" value={early} onChange={edit(setEarly)} placeholder="$85" />
         <Field label="Shared seat, per player" value={shared} onChange={edit(setShared)} placeholder="$60" />
         <Field label="Substitute, per season" value={sub} onChange={edit(setSub)} placeholder="$25" />
-        {early.trim() ? <Field label="Last early bird day" value={until} onChange={edit(setUntil)} placeholder="YYYY-MM-DD" numeric={false} /> : null}
+        {early.trim() ? (
+          <View style={{ gap: 6, flexBasis: '100%' }}>
+            <Text style={small}>Last early bird day</Text>
+            <DateField label="Last early bird day" value={until} onChange={edit(setUntil)} min={dayOf(new Date().toISOString())} />
+          </View>
+        ) : null}
         <Field label="What it covers" value={covers} onChange={edit(setCovers)} placeholder="Venue and supplies" numeric={false} />
       </View>
       <Text style={small}>Leave a price blank if you don’t offer it.</Text>
