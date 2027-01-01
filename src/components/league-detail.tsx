@@ -23,7 +23,7 @@ import {
 
 import { AutomaticReminders } from '@/components/automatic-reminders';
 import { LeagueNumbers } from '@/components/league-numbers';
-import { CloseLeague, LeagueSettings } from '@/components/league-settings';
+import { CloseLeague, Editor, LeagueSettings } from '@/components/league-settings';
 import { HowLeaguesWork, OptionalSetup, SetupStep } from '@/components/league-setup';
 import { MeetupRow } from '@/components/meetup-row';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
@@ -345,6 +345,7 @@ export function LeagueDetail({
   const [subPrompt, setSubPrompt] = useState<{ sessionId: string; area: string } | null>(null);
   /** The league's settings, opened from the first setup step. */
   const [showSettings, setShowSettings] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   /**
    * The season being named: a new one (no id) or the one on screen. Null when the
    * form is closed.
@@ -1318,8 +1319,8 @@ export function LeagueDetail({
     scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
   };
   const settings = (
-    <LeagueSettings name={league.name} isPublic={isPublic} maxMembers={maxMembers} archived={isArchived}
-      busy={busy === 'visibility'} onName={saveLeagueName} onVisibility={saveVisibility} />
+    <LeagueSettings isPublic={isPublic} maxMembers={maxMembers} archived={isArchived}
+      busy={busy === 'visibility'} onVisibility={saveVisibility} />
   );
   const inviteButton = (label: string, main: boolean) => {
     if (!canRun) return null;
@@ -1411,13 +1412,21 @@ export function LeagueDetail({
           ) : null}
         </View>
 
-        <TitleBlock
+        {renaming && canRun ? (
+          <Editor label="League name" value={league.name} save={saveLeagueName} close={() => setRenaming(false)} />
+        ) : <TitleBlock
           badge={<Pill {...(isOrganizer ? { label: 'Organizer', tone: 'you' as const }
             : { label: isViewer ? 'Not a member, viewing' : 'Member', tone: 'neutral' as const })} />}
           title={league.name}
           subtitle={settingUp ? 'Three steps and you’re ready to play' : activeSeason?.name}
           small
-        />
+          action={canRun ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Rename league" onPress={() => setRenaming(true)}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <KitIcon name="pencil" size={18} color={designColors.link} />
+            </Pressable>
+          ) : null}
+        />}
         {/* Said once and quietly: it is something to know, not something to do. */}
         {isOrganizer && (organizer?.email || organizer?.phone) ? (
           <Text style={[designText.meta, { color: designColors.inkMuted }]}>
@@ -1569,7 +1578,7 @@ export function LeagueDetail({
         <>
           <SetupStep number={1} title="Name your league" state="done"
             detail={isPublic ? (maxMembers ? `Open to join, up to ${maxMembers} players` : 'Open to join') : 'Invite-only'}
-            action={<TextLink label={showSettings ? 'Close' : 'Edit'} onPress={() => setShowSettings(!showSettings)} />} />
+            action={<TextLink label={showSettings ? 'Close' : 'Change'} onPress={() => setShowSettings(!showSettings)} />} />
           {showSettings ? settings : null}
           <SetupStep number={2} title="Add a season and meetups" state={steps.meetups}
             detail={hasMeetup ? (sessions.length ? `${activeSeason?.name}, ${seasonSpan(sessions)}` : 'Your meetups are below')

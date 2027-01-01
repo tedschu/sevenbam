@@ -166,6 +166,7 @@ export function TitleBlock({
   small = false,
   leading,
   badge,
+  action,
 }: {
   eyebrow?: string;
   title: string;
@@ -176,6 +177,8 @@ export function TitleBlock({
   leading?: React.ReactNode;
   /** A pill above the title, in place of an eyebrow. */
   badge?: React.ReactNode;
+  /** A small control right beside the title. */
+  action?: React.ReactNode;
 }) {
   return (
     <View style={{ gap: badge ? 6 : 2 }}>
@@ -186,11 +189,14 @@ export function TitleBlock({
           <Text style={[text.eyebrow, { color: colors.link }]}>{eyebrow.toUpperCase()}</Text>
         </View>
       ) : null}
-      <Text
-        accessibilityRole="header"
-        style={[small ? text.displaySm : text.display, { color: colors.ink }]}>
-        {title}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text
+          accessibilityRole="header"
+          style={[small ? text.displaySm : text.display, { color: colors.ink, flexShrink: 1 }]}>
+          {title}
+        </Text>
+        {action}
+      </View>
       {subtitle ? <Text style={[text.body, { color: colors.inkMuted }]}>{subtitle}</Text> : null}
     </View>
   );
