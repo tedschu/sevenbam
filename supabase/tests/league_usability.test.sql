@@ -119,7 +119,7 @@ begin
   select * into strict f from fixture;
   perform pg_temp.act_as(f.outsider);
   if public.preview_league_invite('test-club-invite') is distinct from
-    jsonb_build_object('name','Test Club','memberLeagueId',null) then raise exception 'Preview failed'; end if;
+    jsonb_build_object('name','Test Club','memberLeagueId',null,'hasDues',false,'regularCents',null,'substituteCents',null) then raise exception 'Preview failed'; end if;
   if exists(select from public.league_members where league_id=f.league) then raise exception 'Preview granted access'; end if;
   begin
     perform public.preview_league_invite('invalid');

@@ -136,6 +136,7 @@ import {
   SEATS_PER_MATCH,
 } from '@/lib/matches';
 import { meetupsToShow, meetupSteps, meetupTally, seasonSpan, setupProgress, setupSteps, tablesLine } from '@/lib/league-overview';
+import { playerCounts } from '@/lib/joining';
 import { type MemberFilter, paidCount } from '@/lib/member-rows';
 import { loadSeasonSchedule } from '@/lib/season-schedule';
 import { fetchUnpaidPlayers } from '@/lib/pay-dues';
@@ -1818,8 +1819,9 @@ export function LeagueDetail({
   );
 
   const unpaidCount = dues.people.filter(person => person.status === 'unpaid').length;
+  const counts = playerCounts(members);
   const lines = {
-    name: isPublic ? (maxMembers ? `Open to join, up to ${maxMembers} players` : 'Open to join') : 'Only people with your invite link can join',
+    name: isPublic ? (maxMembers ? `Open to join, up to ${maxMembers} ${maxMembers === '1' ? 'regular' : 'regulars'}` : 'Open to join') : 'Only people with your invite link can join',
     season: !activeSeason ? 'A season is a run of meetups, like Winter.'
       : hasMeetup ? `${activeSeason.name}, ${seasonSpan(sessions)}` : `${activeSeason.name} is ready. Add its dates and place.`,
     members: `${members.length} ${members.length === 1 ? 'player' : 'players'}${unpaidCount ? `, ${unpaidCount} ${unpaidCount === 1 ? 'hasn’t' : 'haven’t'} paid` : ''}`,
@@ -1909,7 +1911,8 @@ export function LeagueDetail({
     <>
       {activeSeason && currentSchedule ? <>
         <LeagueNumbers
-          players={{ value: members.length, of: league.max_members }}
+          regulars={{ value: counts.regulars, of: league.max_members }}
+          subs={counts.substitutes}
           paid={paidCount(dues.people)}
           seats={nextTally ? { value: nextTally.playing, of: nextTally.seats } : null}
           onPlayers={() => openSetup('all')}

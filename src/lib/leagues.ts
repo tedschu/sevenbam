@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
+import type { PlayAs } from './joining';
 import { supabase } from './supabase';
 
 import type { LeagueColor } from '@/constants/theme';
@@ -745,6 +746,8 @@ export async function drawSession(sessionId: string, rule: TableRule): Promise<n
   return (data as number) ?? 0;
 }
 
+const cents = (value: unknown) => typeof value === 'number' ? value : null;
+
 export async function previewLeagueInvite(token: string) {
   const { data, error } = await supabase.rpc('preview_league_invite', { p_token: token.trim() });
   if (error) throw new Error(error.message);
@@ -754,12 +757,14 @@ export async function previewLeagueInvite(token: string) {
   return {
     name: data.name,
     leagueId: typeof data.memberLeagueId === 'string' ? data.memberLeagueId : undefined,
+    dues: data.hasDues === true ? { regular: cents(data.regularCents), substitute: cents(data.substituteCents) } : null,
   };
 }
 
-export async function joinLeagueWithToken(token: string): Promise<string> {
+export async function joinLeagueWithToken(token: string, as: PlayAs): Promise<string> {
   const { data, error } = await supabase.rpc('join_league_with_token', {
     p_token: token.trim(),
+    p_as_substitute: as === 'substitute',
   });
 
   if (error) throw new Error(error.message);

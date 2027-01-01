@@ -2,13 +2,14 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { DuesActions, duesDetail, duesPill } from '@/components/dues-actions';
+import { Choice } from '@/components/choice';
 import { Button, GradientButton, Pill, TextLink, Toggle } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon } from '@/components/kit/icons';
 import { Avatar, CardRow, InsetWell } from '@/components/kit/layout';
 import { initialsOf } from '@/components/match-card';
 import { Sheet } from '@/components/kit/sheet';
-import { colors, radius, text } from '@/constants/design';
+import { colors, text } from '@/constants/design';
 import type { SeasonDues } from '@/hooks/use-season-dues';
 import { type Contact, openContact } from '@/lib/contact';
 import { dollars } from '@/lib/dues-math';
@@ -62,26 +63,6 @@ function Header({ title, detail, avatar, onClose }: { title: string; detail?: st
       </View>
       <TextLink label="Done" onPress={onClose} />
     </View>
-  );
-}
-
-function Choice({ label, detail, selected, disabled, onPress }: {
-  label: string; detail: string; selected: boolean; disabled: boolean; onPress: () => void;
-}) {
-  return (
-    <Pressable accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} accessibilityLabel={`${label}. ${detail}`}
-      disabled={disabled} onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8,
-        borderWidth: 1, borderColor: selected ? colors.link : colors.dashed, borderRadius: radius.inset }}>
-      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: selected ? colors.link : colors.inkMuted,
-        alignItems: 'center', justifyContent: 'center' }}>
-        {selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.link }} /> : null}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={strong}>{label}</Text>
-        <Text style={muted}>{detail}</Text>
-      </View>
-    </Pressable>
   );
 }
 

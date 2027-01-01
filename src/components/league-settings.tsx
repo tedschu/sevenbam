@@ -60,7 +60,7 @@ export function LeagueSettings({ flat, isPublic, maxMembers, archived, busy, onV
             <Editor label="Member limit" value={maxMembers} numeric placeholder="No limit"
               save={(next) => onVisibility(true, Number(next) ? next : '')} close={() => setEditing(false)} />
           ) : (
-            <CardRow title="Member limit" detail={maxMembers ? `${maxMembers} ${maxMembers === '1' ? 'player' : 'players'}` : 'No limit'}>
+            <CardRow title="Member limit" detail={maxMembers ? `${maxMembers} ${maxMembers === '1' ? 'regular' : 'regulars'}. Subs are extra.` : 'No limit'}>
               {archived ? null : <TextLink label="Change" onPress={() => setEditing(true)} />}
             </CardRow>
           )}

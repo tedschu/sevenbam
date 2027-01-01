@@ -142,7 +142,7 @@ function NewLeagueForm({
                 style={field}
               />
               <Text style={[text.caption, { color: colors.inkMuted }]}>
-                Players can still send a note when the league is full. Leave blank for no limit.
+                Counts regular players. Subs are extra. Leave blank for no limit, and players can still send a note when the league is full.
               </Text>
             </View>
           ) : null}

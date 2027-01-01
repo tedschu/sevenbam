@@ -30,20 +30,21 @@ export function SectionTitle({ title, subtitle }: { title: string; subtitle?: st
 }
 
 /** How a league is doing, for its organizer. Each number opens where it comes from. */
-export function LeagueNumbers({ players, paid, seats, onPlayers, onPaid, onSeats }: {
-  players: Count;
+export function LeagueNumbers({ regulars, subs, paid, seats, onPlayers, onPaid, onSeats }: {
+  regulars: Count;
+  subs: number;
   /** Left out when nobody owes dues. */
   paid: Count | null;
   /** Left out when no meetup is coming up. */
   seats: Count | null;
   onPlayers: () => void; onPaid: () => void; onSeats: () => void;
 }) {
-  const tile = (label: string, count: Count, edgeColor: string, onPress: () => void) => (
-    <StatTile label={label} value={count.value} detail={count.of ? `of ${count.of}` : undefined} edgeColor={edgeColor} onPress={onPress} />
+  const tile = (label: string, count: Count, edgeColor: string, onPress: () => void, note?: string) => (
+    <StatTile label={label} value={count.value} detail={count.of ? `of ${count.of}` : undefined} note={note} edgeColor={edgeColor} onPress={onPress} />
   );
   return (
     <View style={{ flexDirection: 'row', gap: 10 }}>
-      {tile(players.value === 1 ? 'Player' : 'Players', players, colors.teal, onPlayers)}
+      {tile(regulars.value === 1 ? 'Regular' : 'Regulars', regulars, colors.teal, onPlayers, subs ? `${subs} ${subs === 1 ? 'sub' : 'subs'}` : undefined)}
       {paid ? tile('Paid', paid, colors.yellow, onPaid) : null}
       {seats ? tile('Seats filled', seats, colors.coral, onSeats) : null}
     </View>
