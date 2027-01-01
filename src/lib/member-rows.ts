@@ -69,6 +69,13 @@ export function memberRows(members: readonly RowMember[], pairs: readonly RowPai
   return rows.sort((a, b) => Number(b.unpaid > 0) - Number(a.unpaid > 0));
 }
 
+/** Puts the organizer members can write to at the top, and says which row is theirs. */
+export function contactFirst(rows: readonly MemberRow[], members: readonly RowMember[], name: string | null): { rows: MemberRow[]; key: string | null } {
+  const organizer = members.find((member) => member.role === 'organizer' && (member.profile?.name ?? null) === name);
+  const row = organizer && rows.find((item) => item.ids.includes(organizer.profile_id));
+  return row ? { rows: [row, ...rows.filter((item) => item !== row)], key: row.key } : { rows: [...rows], key: null };
+}
+
 export const inFilter = (rows: readonly MemberRow[], filter: MemberFilter) =>
   filter === 'all' ? [...rows] : rows.filter((row) => (filter === 'unpaid' ? row.unpaid : row.subs) > 0);
 
