@@ -1,4 +1,4 @@
-import { AttendanceChoice, AttendanceList, OrganizerGuide, RoleSummary } from '@/components/meetup-planning';
+import { AttendanceChoice, AttendanceList, RoleSummary } from '@/components/meetup-planning';
 import { AttendanceRetry } from '@/components/attendance-retry';
 import { organizerAttendance } from '@/lib/organizer-attendance';
 import { shareInviteLink } from '@/lib/share-invite';
@@ -43,7 +43,7 @@ import {
   InsetWell,
   LeagueDot,
   ScreenScaffold,
-  SectionHeader,
+  PageSection,
   TitleBlock,
 } from '@/components/kit/layout';
 import { StatTile } from '@/components/kit/tiles';
@@ -1310,7 +1310,7 @@ export function LeagueDetail({
           leading={<LeagueDot color={tint} size={10} />}
           eyebrow={
             isOrganizer
-              ? 'You organize this'
+              ? 'Organizer'
               : isViewer
                 ? 'Not a member — viewing'
                 : `${members.length} ${members.length === 1 ? 'member' : 'members'}`
@@ -1318,17 +1318,15 @@ export function LeagueDetail({
           title={league.name}
           small
         />
-        {canRun && <OrganizerGuide />}
-        {!isViewer && currentSchedule && <RoleSummary memberRole={memberRole}
+        {!isViewer && !canRun && currentSchedule && <RoleSummary memberRole={memberRole}
           subs={members.filter(m => m.is_substitute).map(m => memberName(m.profile_id))}
           pairs={pairs.map(p => memberName(p.first_player) + ' & ' + memberName(p.second_player))}
           contact={!isArchived && organizer?.email && activeSeason ? {
             email: organizer.email, league: league.name, season: activeSeason.name, player: memberName(userId),
           } : undefined}
-          organizer={canRun} manage={() => jumpTo('members')} />}
+          manage={() => jumpTo('members')} />}
 
         {!isViewer && !isArchived ? <MyDuesCard leagueId={league.id} onOpen={onPayDues} /> : null}
-        {canRun && <AutomaticReminders key={league.id} leagueId={league.id} />}
         {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
             season={activeSeason.name}
@@ -1348,12 +1346,7 @@ export function LeagueDetail({
           />
         ) : null}
 
-        {canRun ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
-            {!currentSchedule && <TextLink icon="users" label="Members" onPress={() => jumpTo('members')} />}
-            <TextLink icon="sliders" label="League settings" onPress={() => jumpTo('settings')} />
-          </View>
-        ) : (
+        {canRun ? null : (
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <StatTile value={members.length} label={members.length === 1 ? 'Member' : 'Members'} edgeColor={designColors.teal} />
             <StatTile value={sessions.length} label={sessions.length === 1 ? 'Meetup' : 'Meetups'} edgeColor={designColors.yellow} />
@@ -1462,6 +1455,94 @@ export function LeagueDetail({
         </Card>
       ) : null}
 
+      {/* The organizer's sections run in the order a league is set up: the
+          league itself, its seasons and meetups, its members, then the optional
+          parts, and closing it last. */}
+      {isOrganizer ? <PageSection title="League" subtitle="Its name, and who can find and join it" /> : null}
+        {canRun && leagueNameDraft === null ? (
+          <TextLink
+            icon="pencil"
+            label="Rename league"
+            onPress={() => setLeagueNameDraft(league.name)}
+            style={{ alignSelf: 'flex-start' }}
+          />
+        ) : null}
+        {leagueNameDraft !== null ? (
+          <Card gap={12}>
+            <Text style={formFieldLabel}>LEAGUE NAME</Text>
+            <TextInput
+              value={leagueNameDraft}
+              onChangeText={setLeagueNameDraft}
+              maxLength={60}
+              autoFocus
+              placeholderTextColor={designColors.placeholder}
+              style={formFieldInput}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                variant="soft"
+                size="md"
+                label="Cancel"
+                onPress={() => setLeagueNameDraft(null)}
+                style={{ flex: 1 }}
+              />
+              <GradientButton
+                size="md"
+                label={busy === 'league-name' ? 'Saving…' : 'Save name'}
+                busy={busy === 'league-name'}
+                onPress={saveLeagueName}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </Card>
+        ) : null}
+
+      {/* Discoverability, organizers only. A member should not be able to publish
+          a group they do not run. The database agrees (the update policy on
+          leagues is organizer-only), so this is the UI matching the rule rather
+          than the rule itself. */}
+      {isOrganizer ? (
+        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+          <Toggle
+            value={isPublic}
+            onValueChange={(next) => saveVisibility(next, maxMembers)}
+            disabled={busy === 'visibility' || isArchived}
+            label="Open to join"
+            description={
+              isArchived
+                ? 'Archived leagues are never listed, whichever way this is set. The setting is kept for when it is unarchived.'
+                : isPublic
+                  ? 'Listed in Find a League for anyone signed in, including the next meetup venue and address.'
+                  : 'Invite-only. Only people with a valid invitation link can join.'
+            }
+          />
+
+          {isPublic ? (
+            <View style={styles.field}>
+              <ThemedText type="label" themeColor="textSecondary">
+                Member limit
+              </ThemedText>
+              <TextInput
+                value={maxMembers}
+                onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
+                // Saved on blur rather than per keystroke, so typing "12" does not
+                // briefly publish a league capped at 1.
+                onBlur={() => saveVisibility(isPublic, maxMembers)}
+                placeholder="No limit"
+                keyboardType="number-pad"
+                placeholderTextColor={theme.placeholder}
+                style={[styles.input, { color: theme.text, borderColor: theme.rule }]}
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                {members.length} of {maxMembers || '∞'} taken. Blank means no limit.
+              </ThemedText>
+            </View>
+          ) : null}
+        </ThemedView>
+      ) : null}
+
+      <PageSection title="Seasons and meetups" subtitle="When and where you play" />
+
       {/* Seasons. A league with none yet shows nothing to switch between, so the
           picker only appears once there is a choice to make. */}
       <View style={{ gap: 10 }}>
@@ -1567,23 +1648,23 @@ export function LeagueDetail({
 
       {seasonId && currentSchedule ? (
         <>
-          <SectionHeader
-            title="Meetups"
-            action={
-              canRun ? (
-                <TextLink
-                  icon={isAddingSession || editingSession ? undefined : 'plus'}
-                  label={isAddingSession || editingSession ? 'Cancel' : 'Add meetup'}
-                  onPress={() => {
-                    // Editing and adding are the same fields, so leaving one has to
-                    // put the other back rather than opening both at once.
-                    if (editingSession) stopEditing();
-                    else setIsAddingSession((current) => !current);
-                  }}
-                />
-              ) : null
-            }
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -8 }}>
+            <Text accessibilityRole="header" style={[designText.cardTitle, { color: designColors.ink }]}>Meetups</Text>
+            {canRun && (isAddingSession || editingSession) ? (
+              <TextLink
+                label="Cancel"
+                onPress={() => {
+                  // Editing and adding are the same fields, so leaving one has to
+                  // put the other back rather than opening both at once.
+                  if (editingSession) stopEditing();
+                  else setIsAddingSession(false);
+                }}
+              />
+            ) : null}
+          </View>
+          {canRun && !isAddingSession && !editingSession ? (
+            <GradientButton label="Add a meetup" icon="plus" size="md" onPress={() => setIsAddingSession(true)} />
+          ) : null}
 
           {success ? (
             <View style={{ backgroundColor: designPillTones.info.bg, borderRadius: designRadius.inset, padding: 12 }}>
@@ -2242,8 +2323,38 @@ export function LeagueDetail({
       ) : null}
 
       <View onLayout={e => { offsets.current.members = e.nativeEvent.layout.y; }}>
-        <SectionHeader title="Members" />
+        <PageSection title="Members" subtitle={canRun ? 'Invite players and choose how they play' : 'Who plays in this league'} />
       </View>
+      {isOrganizer ? (
+        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+          <ThemedText type="label" themeColor="textSecondary">Invite link</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {isArchived
+              ? 'Invites are disabled while this league is archived.'
+              : 'Only organizers can copy the link. Anyone who receives a valid link can join, so share it with care.'}
+          </ThemedText>
+          {canRun && inviteFailed ? (
+            <TextLink label="Retry invite link" onPress={retryInvite} />
+          ) : (
+            <GradientButton
+              label={copied ? 'Copied' : canRun && !inviteUrl ? 'Loading invite link…' : 'Copy invite link'}
+              disabled={!canRun || !inviteUrl || resettingInvite}
+              onPress={copyInvite}
+            />
+          )}
+          {canRun && resetInviteConfirm ? (
+            <InsetWell>
+              <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">Previously shared links will stop working. Existing league members are not affected.</ThemedText>
+              <Button variant="danger" label="Reset invite link" busy={busy === 'invite'} onPress={resetInvite} />
+              <Button variant="plain" label="Keep existing link" disabled={busy === 'invite'} onPress={() => setResetInviteConfirm(false)} />
+            </InsetWell>
+          ) : canRun ? (
+            <TextLink label="Reset invite link" onPress={() => setResetInviteConfirm(true)} />
+          ) : null}
+        </ThemedView>
+      ) : null}
+
       <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
         <View style={{ gap: 6 }}>
           <ThemedText type="defaultSemiBold" accessibilityRole="header">
@@ -2437,128 +2548,17 @@ export function LeagueDetail({
         </ThemedView>
       ) : null}
 
-      {!isViewer ? (
-        <View onLayout={e => { offsets.current.settings = e.nativeEvent.layout.y; }}>
-          <SectionHeader title={canRun ? 'League settings' : 'Invite & access'} />
-        </View>
+      {!isOrganizer && !isViewer ? (
+        <ThemedText type="small" themeColor="textSecondary">Only organizers can share the invite link. Ask one if someone would like to join.</ThemedText>
       ) : null}
-        {canRun && leagueNameDraft === null ? (
-          <TextLink
-            icon="pencil"
-            label="Rename league"
-            onPress={() => setLeagueNameDraft(league.name)}
-            style={{ alignSelf: 'flex-start' }}
-          />
-        ) : null}
-        {leagueNameDraft !== null ? (
-          <Card gap={12}>
-            <Text style={formFieldLabel}>LEAGUE NAME</Text>
-            <TextInput
-              value={leagueNameDraft}
-              onChangeText={setLeagueNameDraft}
-              maxLength={60}
-              autoFocus
-              placeholderTextColor={designColors.placeholder}
-              style={formFieldInput}
-            />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                variant="soft"
-                size="md"
-                label="Cancel"
-                onPress={() => setLeagueNameDraft(null)}
-                style={{ flex: 1 }}
-              />
-              <GradientButton
-                size="md"
-                label={busy === 'league-name' ? 'Saving…' : 'Save name'}
-                busy={busy === 'league-name'}
-                onPress={saveLeagueName}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </Card>
-        ) : null}
 
       {canRun ? <SeasonDuesCard leagueId={league.id} onOpen={onOpenDues} /> : null}
 
-      {isOrganizer ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <ThemedText type="label" themeColor="textSecondary">Invite link</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {isArchived
-              ? 'Invites are disabled while this league is archived.'
-              : 'Only organizers can copy the link. Anyone who receives a valid link can join, so share it with care.'}
-          </ThemedText>
-          {canRun && inviteFailed ? (
-            <TextLink label="Retry invite link" onPress={retryInvite} />
-          ) : (
-            <Button
-              variant="dark"
-              label={copied ? 'Copied' : canRun && !inviteUrl ? 'Loading invite link…' : 'Copy invite link'}
-              disabled={!canRun || !inviteUrl || resettingInvite}
-              onPress={copyInvite}
-            />
-          )}
-          {canRun && resetInviteConfirm ? (
-            <InsetWell>
-              <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">Previously shared links will stop working. Existing league members are not affected.</ThemedText>
-              <Button variant="danger" label="Reset invite link" busy={busy === 'invite'} onPress={resetInvite} />
-              <Button variant="plain" label="Keep existing link" disabled={busy === 'invite'} onPress={() => setResetInviteConfirm(false)} />
-            </InsetWell>
-          ) : canRun ? (
-            <TextLink label="Reset invite link" onPress={() => setResetInviteConfirm(true)} />
-          ) : null}
-        </ThemedView>
-      ) : !isViewer ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <ThemedText type="small" themeColor="textSecondary">Only league organizers can share invitation links. Ask an organizer if someone would like to join.</ThemedText>
-        </ThemedView>
-      ) : null}
-
-      {/* Discoverability, organizers only. A member should not be able to publish
-          a group they do not run. The database agrees — the update policy on
-          leagues is organizer-only — so this is the UI matching the rule rather
-          than the rule itself. */}
-      {isOrganizer ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <Toggle
-            value={isPublic}
-            onValueChange={(next) => saveVisibility(next, maxMembers)}
-            disabled={busy === 'visibility' || isArchived}
-            label="Open to join"
-            description={
-              isArchived
-                ? 'Archived leagues are never listed, whichever way this is set. The setting is kept for when it is unarchived.'
-                : isPublic
-                  ? 'Listed in Find a League for anyone signed in, including the next meetup venue and address.'
-                  : 'Invite-only. Only people with a valid invitation link can join.'
-            }
-          />
-
-          {isPublic ? (
-            <View style={styles.field}>
-              <ThemedText type="label" themeColor="textSecondary">
-                Member limit
-              </ThemedText>
-              <TextInput
-                value={maxMembers}
-                onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
-                // Saved on blur rather than per keystroke, so typing "12" does not
-                // briefly publish a league capped at 1.
-                onBlur={() => saveVisibility(isPublic, maxMembers)}
-                placeholder="No limit"
-                keyboardType="number-pad"
-                placeholderTextColor={theme.placeholder}
-                style={[styles.input, { color: theme.text, borderColor: theme.rule }]}
-              />
-              <ThemedText type="small" themeColor="textSecondary">
-                {members.length} of {maxMembers || '∞'} taken. Blank means no limit.
-              </ThemedText>
-            </View>
-          ) : null}
-        </ThemedView>
+      {canRun ? (
+        <>
+          <PageSection title="Player reminders" subtitle="Emails to players, not to you" />
+          <AutomaticReminders key={league.id} leagueId={league.id} />
+        </>
       ) : null}
 
       {/* Winding the league up, organizers only.
@@ -2566,7 +2566,7 @@ export function LeagueDetail({
           almost always what "I'm done with this league" actually means. */}
       {isOrganizer ? (
         <>
-          <SectionHeader title="Wind it up" />
+          <PageSection title="Close the league" subtitle="When you are done with it" />
           <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
               <View
