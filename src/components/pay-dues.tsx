@@ -17,7 +17,10 @@ const pills = {
   paid_card: { label: 'Paid', tone: 'info' },
   waived: { label: 'No fee to pay', tone: 'neutral' },
 } as const;
-const pillOf = (status: string) => pills[status as keyof typeof pills] ?? pills.unpaid;
+const pillOf = ({ status, refunded_cents, disputed }: MyDues) =>
+  status === 'unpaid' && refunded_cents > 0 ? { label: 'Refunded', tone: 'sub' } as const
+  : status === 'paid_card' && disputed ? { label: 'Disputed', tone: 'sub' } as const
+  : pills[status as keyof typeof pills] ?? pills.unpaid;
 
 const muted = [text.body, { color: colors.inkMuted }];
 const small = [text.caption, { color: colors.inkMuted }];
@@ -55,7 +58,7 @@ export function MyDuesCard({ leagueId, onOpen }: { leagueId: string; onOpen: () 
   return (
     <Card gap={10}>
       <Text style={heading}>Your season dues</Text>
-      <Pill {...pillOf(shown.status)} />
+      <Pill {...pillOf(shown)} />
       <Text style={muted}>
         {placeIn(shown)}{shown.status === 'waived' ? '' : `, ${dollars(shown.amount_cents)}`}
       </Text>
@@ -72,7 +75,7 @@ function SeasonToPay({ dues, busy, onPay }: { dues: MyDues; busy: boolean; onPay
   return (
     <>
       <Card gap={12}>
-        <Pill {...pillOf(dues.status)} />
+        <Pill {...pillOf(dues)} />
         {early > 0 && dues.regular_cents ? (
           <>
             <Row label={placeIn(dues)} value={dollars(dues.regular_cents)} />
@@ -85,7 +88,9 @@ function SeasonToPay({ dues, busy, onPay }: { dues: MyDues; busy: boolean; onPay
         )}
         {dues.covers ? <Text style={small}>Covers: {dues.covers}</Text> : null}
         {unpaid ? <Text style={small}>Nothing is added at checkout.</Text> : null}
-        {dues.status === 'paid_card' ? <Text style={small}>Paid by card. For a refund, ask your organizer.</Text> : null}
+        {unpaid && dues.refunded_cents > 0 ? <Text style={small}>Your card payment was refunded. Pay again to keep playing.</Text> : null}
+        {dues.status === 'paid_card' ? <Text style={small}>{dues.disputed ? 'Your bank has disputed this payment. Questions? Ask your organizer.'
+          : `Paid by card${dues.refunded_cents > 0 ? `, ${dollars(dues.refunded_cents)} refunded` : ''}. For a refund, ask your organizer.`}</Text> : null}
         {dues.status === 'paid_directly' ? <Text style={small}>Your organizer marked this as paid.</Text> : null}
       </Card>
       {unpaid && dues.can_pay ? (

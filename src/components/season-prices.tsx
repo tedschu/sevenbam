@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
-import { DuesActions, duesDetail, duesStates } from '@/components/dues-actions';
+import { DuesActions, duesDetail, duesPill } from '@/components/dues-actions';
 import { Button, GradientButton, Pill, TextLink } from '@/components/kit/controls';
 import { DateField } from '@/components/kit/date-field';
 import { FilterChip } from '@/components/kit/filters';
@@ -180,7 +180,7 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
           <Card gap={4}>
             {shown.people.map((person) => (
               <Pressable key={person.profile_id} accessibilityRole="button" disabled={person.status === 'no_fee'}
-                accessibilityLabel={`${person.name ?? 'Player'}, ${duesDetail(person)}, ${duesStates[person.status].label}${person.paid_twice ? ', also paid by card' : ''}`}
+                accessibilityLabel={`${person.name ?? 'Player'}, ${duesDetail(person)}, ${duesPill(person).label}${person.paid_twice ? ', also paid by card' : ''}`}
                 onPress={() => setOpen(person)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>
                 <View style={{ flex: 1 }}>
@@ -188,7 +188,7 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
                   <Text style={small}>{duesDetail(person)}</Text>
                   {person.paid_twice ? <Text style={[text.caption, { color: colors.danger }]}>Also paid by card</Text> : null}
                 </View>
-                <View><Pill {...duesStates[person.status]} /></View>
+                <View><Pill {...duesPill(person)} /></View>
               </Pressable>
             ))}
           </Card>

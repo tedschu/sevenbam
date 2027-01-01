@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { DuesActions, duesDetail, duesStates } from '@/components/dues-actions';
+import { DuesActions, duesDetail, duesPill } from '@/components/dues-actions';
 import { Button, GradientButton, Pill, TextLink, Toggle } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon } from '@/components/kit/icons';
@@ -192,7 +192,7 @@ function PairSheet({ pair, members, plans, upcoming, people, busy, season, onEnd
                 <Text style={strong}>{nameOf(person)}</Text>
                 <Text style={muted}>{turn(person.profile_id)}</Text>
               </View>
-              {owed && owed.status !== 'no_fee' ? <View><Pill {...duesStates[owed.status]} /></View> : null}
+              {owed && owed.status !== 'no_fee' ? <View><Pill {...duesPill(owed)} /></View> : null}
             </View>
             <TextLink label={`Open ${firstName(person)}’s details`} onPress={() => show([person.profile_id])} style={{ alignSelf: 'flex-start' }} />
           </View>
@@ -293,7 +293,7 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
         <View style={line}>
           <CardRow title={`${season?.name} dues${owed.amount_cents && owed.status !== 'waived' ? `, ${dollars(owed.amount_cents)}` : ''}`}
             detail={owed.status === 'unpaid' ? 'Can’t play until this is settled' : duesDetail(owed)}>
-            <View><Pill {...duesStates[owed.status]} /></View>
+            <View><Pill {...duesPill(owed)} /></View>
           </CardRow>
           {problem ? <Text accessibilityRole="alert" style={danger}>{problem}</Text> : null}
           <DuesActions person={owed} busy={saving} act={(action) => void act(action)} />

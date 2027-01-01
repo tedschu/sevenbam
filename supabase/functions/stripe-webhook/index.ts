@@ -1,5 +1,5 @@
 // Receives messages from Stripe about payments on organizers' accounts. This is
-// the only place a card payment is recorded.
+// the only place a card payment, refund or dispute is recorded.
 //
 // Stripe repeats a message until it gets a 2xx answer, for up to three days, so
 // anything that might work later must answer with an error.
@@ -9,7 +9,13 @@ import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
 import { paymentFrom } from './payment.ts';
+import { changedPayment, paymentState } from './refunds.ts';
 import { isFromStripe } from './signature.ts';
+import { stripe } from './stripe.ts';
+
+type Intent = { latest_charge: { application_fee: string | null } | null };
+type List<T> = { data: T[] };
+type Fee = { amount: number; amount_refunded: number };
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -23,14 +29,48 @@ Deno.serve(async (req) => {
   }
 
   const event = JSON.parse(body);
-  const payment = paymentFrom(event, /^[sr]k_live_/.test(key));
-  if (!payment) return new Response('Ignored');
+  const live = /^[sr]k_live_/.test(key);
+  const payment = paymentFrom(event, live);
+  const change = changedPayment(event, live);
+  if (!payment && !change) return new Response('Ignored');
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   );
-  const { data, error } = await supabase.rpc('settle_dues_checkout', payment);
+
+  if (change) {
+    try {
+      // Messages can arrive late or out of order, so ask how things stand now.
+      const { account, intent } = change;
+      const [found, refunds, disputes] = await Promise.all([
+        stripe<Intent>(key, `/payment_intents/${intent}?expand[]=latest_charge`, account),
+        stripe<List<{ amount: number; status: string }>>(key, `/refunds?payment_intent=${intent}&limit=100`, account),
+        stripe<List<{ status: string }>>(key, `/disputes?payment_intent=${intent}&limit=100`, account),
+      ]);
+      // Organizers can take other payments on the same account. Ours carry our fee.
+      const fee = found.latest_charge?.application_fee;
+      if (!fee) return new Response('Ignored');
+      const { data, error } = await supabase.rpc('sync_dues_charge', {
+        p_account: account, p_payment_intent: intent, ...paymentState(refunds.data, disputes.data),
+      });
+      if (error) throw new Error(`${error.code} ${error.message}`);
+      // The message about the payment itself may still be on its way.
+      if (data === 'unknown') throw new Error('The payment is not recorded yet');
+      if (data === 'refunded') {
+        // Stripe keeps a platform's fee on refunds unless the platform returns it.
+        // It never gives back more than was taken, so a repeat is safe.
+        const { amount, amount_refunded } = await stripe<Fee>(key, `/application_fees/${fee}`);
+        if (amount_refunded < amount) await stripe(key, `/application_fees/${fee}/refunds`, undefined, 'POST');
+      }
+      return new Response(data as string);
+    } catch (cause) {
+      console.error('Could not record a change', event.id, cause instanceof Error ? cause.message : cause);
+      return new Response('Not recorded', { status: 500 });
+    }
+  }
+
+  const { data, error } = await supabase.rpc('settle_dues_checkout', payment!);
   if (error) {
     console.error('Could not record a payment', event.id, error.code, error.message);
     return new Response('Not recorded', { status: 500 });
