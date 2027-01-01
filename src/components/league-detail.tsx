@@ -24,7 +24,8 @@ import {
 import { FirstMeetup, LeagueNumbers, NextMeetup, OtherMeetups, SectionTitle } from '@/components/running-league';
 import { MeetupAttendance, MeetupPart, TableGrid } from '@/components/meetup-screen';
 import { CloseLeague, Editor, LeagueSettings } from '@/components/league-settings';
-import { InvitePlayers } from '@/components/invite-players';
+import { type InviteNote, InvitePlayers, PendingInvites } from '@/components/invite-players';
+import { fetchOutreach, markLinkShared, type Outreach } from '@/lib/league-invites';
 import { HowLeaguesWork, LeagueChecklist, LeagueSetupCard, type SetupRow } from '@/components/league-setup';
 import { MeetupPlace } from '@/components/meetup-place';
 import { MeetupRow } from '@/components/meetup-row';
@@ -136,7 +137,7 @@ import {
   parseTimeOfDay,
   SEATS_PER_MATCH,
 } from '@/lib/matches';
-import { meetupsToShow, meetupSteps, meetupTally, seasonSpan, setupProgress, setupSteps, tablesLine } from '@/lib/league-overview';
+import { hasInvited, meetupsToShow, meetupSteps, meetupTally, seasonSpan, setupProgress, setupSteps, tablesLine } from '@/lib/league-overview';
 import { playerCounts } from '@/lib/joining';
 import { type MemberFilter, paidCount } from '@/lib/member-rows';
 import { loadSeasonSchedule } from '@/lib/season-schedule';
@@ -346,6 +347,8 @@ export function LeagueDetail({
   const [setupOpen, setSetupOpen] = useState(false);
   const [setupRow, setSetupRow] = useState<SetupRow | null>(null);
   const [emailInvite, setEmailInvite] = useState(false);
+  const [inviteNote, setInviteNote] = useState<InviteNote>(null);
+  const [outreach, setOutreach] = useState<Outreach | null>(null);
   const [closing, setClosing] = useState(false);
   const [everyPair, setEveryPair] = useState(false);
   /** Whose details are open over a meetup, to settle their dues. */
@@ -481,7 +484,12 @@ export function LeagueDetail({
     setOrganizer(await fetchLeagueOrganizerContact(league.id));
 
     if (isOrganizer) {
-      setFootprint(await fetchLeagueFootprint(league.id).catch(() => null));
+      const [held, reached] = await Promise.all([
+        fetchLeagueFootprint(league.id).catch(() => null), fetchOutreach(league.id).catch(() => null),
+      ]);
+      // Together, so a league with invites out never flashes its checklist.
+      if (reached) setOutreach(reached);
+      setFootprint(held);
     }
   }, [isOrganizer, league.id]);
 
@@ -1344,7 +1352,7 @@ export function LeagueDetail({
 
   // Only once it is known what the league holds, so a running one never flashes its setup steps.
   const hasMeetup = sessions.length > 0 || !!footprint?.meetups;
-  const steps = setupSteps(hasMeetup, members.length > 1);
+  const steps = setupSteps(hasMeetup, hasInvited(members.length, outreach));
   const settingUp = canRun && leagueLoaded && !leagueFailed && footprint !== null && !steps.finished;
   const startMeetup = () => {
     scrollToEditor.current = true;
@@ -1775,6 +1783,7 @@ export function LeagueDetail({
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         <MemberList {...memberProps} />
+        {canRun && outreach ? <PendingInvites sent={outreach.sent} onChanged={load} /> : null}
 
         {/* Writing to the league, for whoever runs it. Still offered on an archived
             league: telling members a season has been wound up is exactly when it
@@ -1828,9 +1837,38 @@ export function LeagueDetail({
     name: isPublic ? (maxMembers ? `Open to join, up to ${maxMembers} ${maxMembers === '1' ? 'regular' : 'regulars'}` : 'Open to join') : 'Only people with your invite link can join',
     season: !activeSeason ? 'A season is a run of meetups, like Winter.'
       : hasMeetup ? `${activeSeason.name}, ${seasonSpan(sessions)}` : `${activeSeason.name} is ready. Add its dates and place.`,
-    members: `${members.length} ${members.length === 1 ? 'player' : 'players'}${unpaidCount ? `, ${unpaidCount} ${unpaidCount === 1 ? 'hasn’t' : 'haven’t'} paid` : ''}`,
+    members: `${members.length} ${members.length === 1 ? 'player' : 'players'}${unpaidCount ? `, ${unpaidCount} ${unpaidCount === 1 ? 'hasn’t' : 'haven’t'} paid` : ''}${outreach?.sent.length ? `, ${outreach.sent.length} invited` : ''}`,
   };
-  const inviteByEmail = emailInvite ? <InvitePlayers leagueId={league.id} /> : null;
+  const refreshOutreach = async () => {
+    const reached = await fetchOutreach(league.id).catch(() => null);
+    if (reached) setOutreach(reached);
+  };
+  const openSetup = (filter: MemberFilter) => {
+    setMemberFilter(filter);
+    setSetupOpen(true);
+    setSetupRow('members');
+    // Once it has opened, so the position is measured with it on the page.
+    setTimeout(() => jumpTo('setup'), 80);
+  };
+  // The checklist gives way to the full page here, so keep the list they were working on in view.
+  const invited = async () => {
+    await refreshOutreach();
+    if (settingUp && hasMeetup) openSetup('all');
+  };
+  const linkShared = async () => {
+    if (busy) return;
+    setBusy('link-shared');
+    try {
+      await markLinkShared(league.id);
+      await invited();
+      setError(null);
+    } catch {
+      setError('Could not save that. Please try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const inviteByEmail = emailInvite ? <InvitePlayers leagueId={league.id} note={inviteNote} onNote={setInviteNote} onSent={invited} /> : null;
   const panels = {
     name: (
       <>
@@ -1868,13 +1906,6 @@ export function LeagueDetail({
       </>
     ),
   };
-  const openSetup = (filter: MemberFilter) => {
-    setMemberFilter(filter);
-    setSetupOpen(true);
-    setSetupRow('members');
-    // Once it has opened, so the position is measured with it on the page.
-    setTimeout(() => jumpTo('setup'), 80);
-  };
   const others = (flat: boolean) => (
     <OtherMeetups flat={flat} meetups={sessions} now={loadedAt} next={flat ? null : nextSession?.id ?? null} tallies={tallyOf} busy={busy}
       all={allMeetups} onAll={() => setAllMeetups(!allMeetups)} onOpen={meetup => openMeetupAt(meetup.id)}
@@ -1899,6 +1930,7 @@ export function LeagueDetail({
           {inviteButton('invite link', steps.players === 'now')}
           <Button variant="plain" label={emailInvite ? 'Hide email invites' : 'Invite by email'} onPress={() => setEmailInvite(!emailInvite)} />
           {inviteByEmail}
+          <Button variant="plain" label="I’ve shared the link" busy={busy === 'link-shared'} onPress={() => void linkShared()} />
         </>} />
       {notices}
       {forms}

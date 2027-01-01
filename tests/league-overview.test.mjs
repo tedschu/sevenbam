@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attendanceGroups, attendanceLine, meetupsToShow, meetupSteps, meetupTally, nextMeetupLine, otherMeetupLine, otherMeetups, seasonSpan, setupProgress, setupSteps, tablesLine } from '../src/lib/league-overview.ts';
+import { attendanceGroups, attendanceLine, hasInvited, meetupsToShow, meetupSteps, meetupTally, nextMeetupLine, otherMeetupLine, otherMeetups, seasonSpan, setupProgress, setupSteps, tablesLine } from '../src/lib/league-overview.ts';
 import { priceLines } from '../src/lib/dues-math.ts';
 
 const meetup = (id, date, more = {}) => ({ id, date_time: `${date}T18:00:00Z`, time_zone: 'America/Chicago', canceled_at: null, ...more });
@@ -13,6 +13,14 @@ test('setup steps check off in any order and finish together', () => {
   assert.deepEqual(setupSteps(true, false), { meetups: 'done', players: 'now', finished: false });
   assert.deepEqual(setupSteps(false, true), { meetups: 'now', players: 'done', finished: false });
   assert.equal(setupSteps(true, true).finished, true);
+});
+
+test('sending an invite or sharing the link finishes the players step before anyone joins', () => {
+  assert.equal(hasInvited(1, { sent: [], linkShared: false }), false);
+  assert.equal(hasInvited(1, null), false);
+  assert.equal(hasInvited(1, { sent: [{ id: 'a' }], linkShared: false }), true);
+  assert.equal(hasInvited(1, { sent: [], linkShared: true }), true);
+  assert.equal(hasInvited(2, null), true);
 });
 
 test('the short list is the next two meetups, and keeps an open one', () => {
