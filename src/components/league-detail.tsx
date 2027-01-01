@@ -30,7 +30,6 @@ import { MeetupRow } from '@/components/meetup-row';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
-import { ContactRows } from '@/components/contact-rows';
 import { EmailGroupButton } from '@/components/email-group-button';
 import { type PillSpec } from '@/components/kit/cards';
 import {
@@ -72,7 +71,6 @@ import { SubstitutePool } from '@/components/substitute-pool';
 import { UnpaidNote } from '@/components/unpaid-note';
 import { TablePlacement } from '@/components/table-placement';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { LeagueColors, OnAccent, Radius, Spacing } from '@/constants/theme';
 import { useSeasonDues } from '@/hooks/use-season-dues';
 import { useTheme } from '@/hooks/use-theme';
@@ -2330,6 +2328,7 @@ export function LeagueDetail({
           canShare={!!currentSchedule?.shared}
           canRun={canRun}
           userId={userId}
+          contact={!isOrganizer && !isViewer ? organizer : null}
           busy={!!busy}
           error={memberError}
           clearError={() => setMemberError(null)}
@@ -2379,35 +2378,6 @@ export function LeagueDetail({
       </Card>
         </>
       )}
-
-      {/* Its own card, per the handoff — a mail chip, the label, then the address,
-          rather than a block tucked under the roster. */}
-      {!isOrganizer && organizer && (organizer.email || organizer.phone) ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: designPillTones.info.bg,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}>
-              <KitIcon name="mail" size={17} color={designPillTones.info.fg} />
-            </View>
-            <ThemedText
-              type="label"
-              style={{ color: designPillTones.info.fg, letterSpacing: 0.88 }}>
-              {(organizer.name ?? 'ORGANIZER').toUpperCase()}
-            </ThemedText>
-          </View>
-          <ContactRows contact={organizer} />
-          <ThemedText type="small" themeColor="textSecondary">
-            Visible to members of this league.
-          </ThemedText>
-        </ThemedView>
-      ) : null}
 
       {!isOrganizer && !isViewer ? (
         <ThemedText type="small" themeColor="textSecondary">Only organizers can share the invite link. Ask one if someone would like to join.</ThemedText>

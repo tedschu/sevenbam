@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countPeople, inFilter, memberRows, paidCount, paymentStatus } from '../src/lib/member-rows.ts';
+import { contactFirst, countPeople, inFilter, memberRows, paidCount, paymentStatus } from '../src/lib/member-rows.ts';
 
 const person = (id, name, more = {}) => ({ profile_id: id, role: 'member', is_regular: true, is_substitute: false, profile: { name }, ...more });
 const members = [
@@ -52,4 +52,13 @@ test('refunds and disputes show in the row', () => {
   assert.equal(paymentStatus([person('unpaid', { refunded_cents: 8500 }), person('unpaid')]).label, 'Unpaid');
   assert.equal(paymentStatus([person('paid_card', { disputed: true }), person('paid_card')]).label, 'Disputed');
   assert.equal(paymentStatus([person('paid_card', { refunded_cents: 2000 })]).label, 'Paid');
+});
+
+test('the organizer members can write to comes first', () => {
+  const late = [...members.slice(1), members[0]];
+  const found = contactFirst(memberRows(late, pairs, [], 'p'), late, 'Dana');
+  assert.equal(found.key, 'd');
+  assert.deepEqual(found.rows.map((row) => row.key), ['d', 'pair', 'p', 'j']);
+  // Beth is not an organizer, so her name never picks up the contact details.
+  assert.equal(contactFirst(memberRows(late, pairs, [], 'p'), late, 'Beth').key, null);
 });

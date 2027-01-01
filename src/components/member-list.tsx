@@ -10,9 +10,10 @@ import { initialsOf } from '@/components/match-card';
 import { Sheet } from '@/components/kit/sheet';
 import { colors, radius, text } from '@/constants/design';
 import type { SeasonDues } from '@/hooks/use-season-dues';
+import { type Contact, openContact } from '@/lib/contact';
 import { dollars } from '@/lib/dues-math';
 import type { LeagueMember, MembershipChange, Season } from '@/lib/leagues';
-import { countPeople, inFilter, type MemberFilter, firstName, memberRows, nameOf, roleOf } from '@/lib/member-rows';
+import { contactFirst, countPeople, inFilter, type MemberFilter, firstName, memberRows, nameOf, roleOf } from '@/lib/member-rows';
 import { type DuesPerson, recordDues } from '@/lib/season-dues-api';
 import type { SharedPlan, SharedRegistration } from '@/lib/shared-registration-api';
 
@@ -34,6 +35,8 @@ type Props = {
   /** An organizer of a current league. Everyone else gets a plain list. */
   canRun: boolean;
   userId: string;
+  /** How members reach an organizer. Shown under that organizer's name. */
+  contact: Contact | null;
   dues: SeasonDues;
   filter: MemberFilter;
   onFilter: (filter: MemberFilter) => void;
@@ -96,11 +99,12 @@ function Confirm({ title, body, action, cancel, busy, onConfirm, onCancel }: {
 }
 
 export function MemberList(props: Props) {
-  const { members, pairs, canRun, userId, dues, filter, onFilter, error, clearError } = props;
+  const { members, pairs, canRun, userId, contact, dues, filter, onFilter, error, clearError } = props;
   const people = dues.people;
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string[] | null>(null);
-  const rows = memberRows(members, pairs, people, userId);
+  const listed = memberRows(members, pairs, people, userId);
+  const { rows, key: contactKey } = contact ? contactFirst(listed, members, contact.name) : { rows: listed, key: null };
   const filters = ([['all', 'All'], ['unpaid', 'Unpaid'], ['subs', 'Subs']] as const)
     .filter(([key]) => key === 'all' || countPeople(rows, key) > 0);
   const current = filters.some(([key]) => key === filter) ? filter : 'all';
@@ -144,6 +148,15 @@ export function MemberList(props: Props) {
               <View style={{ flex: 1 }}>
                 <Text style={strong}>{row.name}</Text>
                 <Text style={muted}>{row.role}</Text>
+                {contact && row.key === contactKey ? (
+                  <View style={{ alignItems: 'flex-start' }}>
+                    {row.ids.length > 1 ? <Text style={muted}>Contact {contact.name ?? 'the organizer'}</Text> : null}
+                    {contact.email ? <TextLink label={contact.email} accessibilityLabel={`Email ${contact.name ?? 'the organizer'} at ${contact.email}`}
+                      onPress={() => void openContact('mailto', contact.email!)} style={{ paddingVertical: 6 }} /> : null}
+                    {contact.phone ? <TextLink label={contact.phone} accessibilityLabel={`Call ${contact.name ?? 'the organizer'} on ${contact.phone}`}
+                      onPress={() => void openContact('tel', contact.phone!)} style={{ paddingVertical: 6 }} /> : null}
+                  </View>
+                ) : null}
               </View>
               {row.status ? <View><Pill {...row.status} /></View> : null}
               {canRun ? <Icon name="chevronRight" size={18} color={colors.inkMuted} /> : null}
