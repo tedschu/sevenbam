@@ -24,7 +24,8 @@ import {
 import { AutomaticReminders } from '@/components/automatic-reminders';
 import { LeagueNumbers } from '@/components/league-numbers';
 import { CloseLeague, Editor, LeagueSettings } from '@/components/league-settings';
-import { HowLeaguesWork, OptionalSetup, SetupStep } from '@/components/league-setup';
+import { HowLeaguesWork, OptionalSetup } from '@/components/league-setup';
+import { SetupStep } from '@/components/setup-step';
 import { MeetupRow } from '@/components/meetup-row';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';

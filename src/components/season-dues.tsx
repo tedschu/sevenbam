@@ -3,19 +3,13 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
-import { Button, GradientButton, IconButton, Pill, TextLink } from '@/components/kit/controls';
+import { Button, GradientButton, IconButton, TextLink } from '@/components/kit/controls';
 import { Card, CardLine, CardRow, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
+import { SetupStep } from '@/components/setup-step';
 import { colors, text } from '@/constants/design';
 import { type DuesSetup, fetchDuesSetup, openDuesSetup, refreshDuesSetup } from '@/lib/dues-setup';
 import { priceLines } from '@/lib/dues-math';
 import type { DuesSettings } from '@/lib/season-dues-api';
-
-const pills = {
-  not_started: { label: 'Not set up', tone: 'neutral' },
-  action_needed: { label: 'Finish setup', tone: 'soon' },
-  reviewing: { label: 'Stripe is reviewing', tone: 'info' },
-  ready: { label: 'Ready', tone: 'info' },
-} as const;
 
 const benefits = [
   'See who has paid at a glance',
@@ -23,7 +17,6 @@ const benefits = [
   'You can still take cash or Venmo',
 ];
 
-const body = [text.body, { color: colors.inkMuted }];
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
 
@@ -36,6 +29,18 @@ const stripeLines = {
   reviewing: 'Stripe is checking the details',
   ready: 'Stripe is ready',
 } as const;
+
+const stepOne = (setup: DuesSetup, someoneElse: boolean) => {
+  const payee = setup.payee_name ?? 'Another organizer';
+  if (someoneElse) return setup.status === 'ready' ? `${payee} receives this league’s dues.`
+    : `${payee} receives this league’s dues and needs to finish the Stripe setup.`;
+  return {
+    not_started: 'Players pay by card when they join. The money goes to your own Stripe account.',
+    action_needed: 'You’ve started, but Stripe needs more information before you can set prices.',
+    reviewing: 'Stripe is checking your details. There is nothing you need to do right now.',
+    ready: 'Sign in there to see payouts and refunds.',
+  }[setup.status];
+};
 
 /** Null until it loads, and when dues are not on for this league. */
 export function useDuesSetup(leagueId: string) {
@@ -130,18 +135,19 @@ export function SeasonDuesScreen({ league, onBack }: {
       {loading ? <ActivityIndicator color={colors.link} /> : null}
       {!loading && !setup ? <Button label="Try again" onPress={() => void load()} /> : null}
 
+      {setup ? (
+        <SetupStep number={1} title={setup.status === 'ready' ? 'Stripe is ready' : 'Connect Stripe'}
+          state={setup.status === 'ready' ? 'done' : 'now'} detail={stepOne(setup, !!someoneElse)}
+          action={setup.status === 'ready' && setup.is_payee ? <TextLink label="Open Stripe" onPress={openStripe} /> : undefined}>
+          {someoneElse || setup.status === 'ready' ? null
+            : setup.status === 'reviewing' ? <Button label="Check again" busy={busy} onPress={() => void load()} />
+            : <GradientButton label={setup.status === 'not_started' ? 'Set up payments' : 'Finish in Stripe'} busy={busy} onPress={start} />}
+        </SetupStep>
+      ) : null}
+      {setup ? <SeasonPrices leagueId={league.id} ready={setup.status === 'ready'} /> : null}
+
       {setup?.status === 'not_started' ? (
         <>
-          <Card gap={12}>
-            <Text style={heading}>Collect dues in Seven Bam</Text>
-            <Text style={body}>Players pay by card when they join. The money goes to your own Stripe account.</Text>
-            {benefits.map((benefit) => (
-              <View key={benefit} style={{ flexDirection: 'row', gap: 10 }}>
-                <Text style={[text.body, { color: colors.link }]}>✓</Text>
-                <Text style={[text.body, { color: colors.ink, flex: 1 }]}>{benefit}</Text>
-              </View>
-            ))}
-          </Card>
           <Card gap={10}>
             <Text style={heading}>What it costs</Text>
             <Text style={small}>
@@ -152,37 +158,17 @@ export function SeasonDuesScreen({ league, onBack }: {
               Fees collected through Seven Bam pay for running the league.
             </Text>
           </Card>
-          <GradientButton label="Set up payments" busy={busy} onPress={start} />
+          <Card gap={12}>
+            <Text style={heading}>What you get</Text>
+            {benefits.map((benefit) => (
+              <View key={benefit} style={{ flexDirection: 'row', gap: 10 }}>
+                <Text style={[text.body, { color: colors.link }]}>✓</Text>
+                <Text style={[text.body, { color: colors.ink, flex: 1 }]}>{benefit}</Text>
+              </View>
+            ))}
+          </Card>
         </>
       ) : null}
-
-      {setup && setup.status !== 'not_started' ? (
-        <Card gap={12}>
-          <Pill {...pills[setup.status]} />
-          {someoneElse ? (
-            <Text style={body}>
-              {setup.payee_name ?? 'Another organizer'} receives this league’s dues. Only they can change the Stripe account.
-            </Text>
-          ) : setup.status === 'ready' ? (
-            <>
-              <Text style={body}>Your Stripe account can take card payments.</Text>
-              <Button label="Open Stripe dashboard" variant="outline" onPress={openStripe} />
-              <Text style={small}>See payouts, card payments and refunds. Sign in with the email you used to set up Stripe.</Text>
-            </>
-          ) : setup.status === 'reviewing' ? (
-            <>
-              <Text style={body}>Stripe is checking your details. There is nothing you need to do right now.</Text>
-              <Button label="Check again" busy={busy} onPress={() => void load()} />
-            </>
-          ) : (
-            <>
-              <Text style={body}>Stripe needs more information before you can take card payments.</Text>
-              <GradientButton label="Finish in Stripe" busy={busy} onPress={start} />
-            </>
-          )}
-        </Card>
-      ) : null}
-      {setup && setup.status !== 'not_started' ? <SeasonPrices leagueId={league.id} ready={setup.status === 'ready'} /> : null}
     </ScreenScaffold>
   );
 }
