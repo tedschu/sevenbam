@@ -1878,7 +1878,8 @@ export function LeagueDetail({
             /* The note explaining Draw and the pool, on the next meetup only.
                Repeated down a season it becomes a wall. */
             const firstActionable = canRun && nextSession?.id === session.id;
-            const mine = response?.isRegular && !myPair && !response.mine && !isPast(session) && !canceled;
+            const mine = response?.isRegular && !myPair && !isPast(session) && !canceled
+              ? response.mine === 'out' ? 'you can’t make it' : 'you’re going' : null;
 
             return (
               <MeetupRow key={session.id}
@@ -1898,10 +1899,29 @@ export function LeagueDetail({
                 detail={[
                   formatWhen(session.date_time, session.time_zone),
                   isOrganizer && !canceled && !isPast(session) && counts ? `${counts.going} going` : null,
-                  mine ? 'you haven’t replied' : null,
+                  mine,
                 ].filter(Boolean).join(', ')}
                 open={openMeetup === session.id}
                 onToggle={() => setPickedMeetup(openMeetup === session.id ? null : session.id)}>
+
+                {isPast(session) || canceled || isViewer || !!myPair || !response?.isRegular || subSeated ? null
+                  : busy === `rsvp-${session.id}` ? (
+                  <ActivityIndicator />
+                ) : drawn && dropPrompt === session.id ? (
+                  <InsetWell style={{ gap: 8 }}>
+                    <ThemedText type="defaultSemiBold">Give up your seat?</ThemedText>
+                    <ThemedText type="small">
+                      Your seat will be released immediately. Changing back to Going won’t restore it.
+                      {session.subs_open > 0 ? ' If your table is published, someone on Find a League can take it.' : ' The opening stays private.'}
+                    </ThemedText>
+                    <Button label="Confirm I can’t make it" variant="outline" onPress={() => answer(session, 'out')} />
+                    <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
+                  </InsetWell>
+                ) : (
+                  <AttendanceChoice mine={response.mine} owes={!!session.unpaid?.some(p => p.profile_id === userId)} choose={status =>
+                    status === 'out' && drawn && response.mine !== 'out'
+                      ? setDropPrompt(session.id) : answer(session, status)} />
+                )}
 
                 {isOrganizer && counts && !canceled && !isPast(session) && (
                   <ThemedText type="small" themeColor="textSecondary">
@@ -2154,25 +2174,6 @@ export function LeagueDetail({
                     editable={!isPast(session)&&!canceled&&!session.played&&activeSeason?.status==='active'&&!isArchived}
                     drawn={drawn} busy={!!busy} onChoose={choice=>answerShared(session,pair,choice)} />:null;
                 })}
-                {isPast(session) || canceled || isViewer || !!myPair || !response?.isRegular || subSeated ? null
-                  : busy === `rsvp-${session.id}` ? (
-                  <ActivityIndicator />
-                ) : drawn && dropPrompt === session.id ? (
-                  <InsetWell style={{ gap: 8 }}>
-                    <ThemedText type="defaultSemiBold">Give up your seat?</ThemedText>
-                    <ThemedText type="small">
-                      Your seat will be released immediately. Changing back to Going won’t restore it.
-                      {session.subs_open > 0 ? ' If your table is published, someone on Find a League can take it.' : ' The opening stays private.'}
-                    </ThemedText>
-                    <Button label="Confirm I can’t make it" variant="outline" onPress={() => answer(session, 'out')} />
-                    <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
-                  </InsetWell>
-                ) : (
-                  <AttendanceChoice mine={response.mine} owes={!!session.unpaid?.some(p => p.profile_id === userId)} choose={status =>
-                    status === 'out' && drawn && response.mine !== 'out'
-                      ? setDropPrompt(session.id) : answer(session, status)} />
-                )}
-
                 {canScore ? (
                   session.played ? (
                     <Button

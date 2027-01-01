@@ -1,22 +1,37 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button } from '@/components/kit/controls';
-import { FilterChip } from '@/components/kit/filters';
+import { Icon } from '@/components/kit/icons';
 import { InsetWell } from '@/components/kit/layout';
 import { EmailGroupButton } from '@/components/email-group-button';
-import { colors, text } from '@/constants/design';
+import { colors, pillTones, radius, text } from '@/constants/design';
 import { openSupportEmail } from '@/lib/contact';
 import { AppOrigin } from '@/lib/change-notice';
+import { rsvpLines } from '@/lib/rsvp';
 import { supabase } from '@/lib/supabase';
 import type { Availability } from '@/lib/attendance';
 import type { PoolBoard } from '@/lib/substitute-pool';
 
+const answers = [['in', 'Going', pillTones.info], ['out', 'Can’t make it', pillTones.sub]] as const;
+
+/** Regulars are going unless they say otherwise, so Going is already chosen before they answer. */
 export function AttendanceChoice({ mine, owes = false, choose }: { mine: Availability | null; owes?: boolean; choose: (value: Availability) => void }) {
-  return <View style={{ width: '100%', gap: 8 }}>
-    {mine === null && <Text style={[text.meta, { color: colors.inkMuted }]}>{owes ? 'Please say whether you can make it.' : 'You’re in the draw by default. Please confirm or decline.'}</Text>}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      <FilterChip label={mine === 'in' ? 'Going' : 'Confirm going'} selected={mine === 'in'} selectedTone="info" onPress={() => choose('in')} />
-      <FilterChip label="Can't make it" selected={mine === 'out'} selectedTone="sub" onPress={() => choose('out')} />
+  const { title, detail } = rsvpLines(mine, owes);
+  return <View style={{ width: '100%', gap: 10 }}>
+    <View>
+      <Text style={[text.bodyStrong, { color: colors.ink }]}>{title}</Text>
+      {detail ? <Text style={[text.meta, { color: colors.inkMuted }]}>{detail}</Text> : null}
+    </View>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Are you going?" style={{ flexDirection: 'row', gap: 10 }}>
+      {answers.map(([value, label, tone]) => {
+        const chosen = (mine ?? 'in') === value;
+        return <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: chosen }} accessibilityLabel={label} onPress={() => choose(value)}
+          style={{ flex: 1, minHeight: 52, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.inset,
+            borderWidth: 2, borderColor: chosen ? tone.fg : colors.dashed, backgroundColor: chosen ? tone.bg : colors.white }}>
+          {chosen ? <Icon name="check" size={18} color={tone.fg} strokeWidth={2.6} /> : null}
+          <Text style={[text.bodyStrong, { color: chosen ? tone.fg : colors.ink }]}>{label}</Text>
+        </Pressable>;
+      })}
     </View>
   </View>;
 }
@@ -59,7 +74,7 @@ export function AttendanceList({ session, name, partner, league, when, userId }:
     ['Shared seats · confirmed', answers.filter(r => r.shared && r.status === 'in').map(r => name(r.profile_id))],
     ['Seated substitutes', seated.map(p => p.name)],
   ] as const;
-  const body = `Please update your availability for ${league} on ${when}. Open Leagues, select ${league} and find the meetup. Tap Confirm going or Can’t make it so we can plan tables. Thank you!\n\n${AppOrigin}/leagues`;
+  const body = `Please update your availability for ${league} on ${when}. Open Leagues, select ${league} and find the meetup. Tap Going or Can’t make it so we can plan tables. Thank you!\n\n${AppOrigin}/leagues`;
   return <View style={{ gap: 8 }}>
     <Button variant="soft" label={open ? 'Hide attendance' : 'Attendance & reminders'} onPress={() => { setResult(undefined); setOpen(!open); }} />
     {open && <InsetWell style={{ gap: 10 }}>
