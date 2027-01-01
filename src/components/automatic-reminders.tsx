@@ -48,11 +48,11 @@ export function AutomaticReminders({ leagueId }: { leagueId: string }) {
     {hours === null ? (!error ? <Text style={muted}>Loading…</Text> :
       <Button label="Retry" onPress={() => { setError(''); setRetry(retry + 1); }} />) : <>
       {/* Turning it on asks when first, because emails can go out as soon as it is saved. */}
-      <Toggle label="Ask players who haven’t replied" value={!!hours || choice !== null} disabled={busy}
+      <Toggle label="Email players before each meetup" value={!!hours || choice !== null} disabled={busy}
         description={hours ? `Emailed ${hours} hours before each meetup` : 'Off'}
         onValueChange={on => { setError(''); if (on) setChoice(48); else if (hours) { setChoice(null); void save(0); } else setChoice(null); }} />
       <CardLine />
-      <Text style={muted}>Goes to regulars and subs who haven’t said whether they can play, and to partners on an unconfirmed shared membership. Anyone who turned off table updates is skipped.</Text>
+      <Text style={muted}>Regulars are asked to say if they can’t make it, and subs whether they can play. Partners on an unconfirmed shared membership are asked who is coming. Anyone who turned off table updates is skipped.</Text>
       {choice === null ? (hours ? <TextLink label="Change timing" onPress={() => setChoice(hours)} style={{ alignSelf: 'flex-start' }} /> : null) : <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           {[24, 48, 72].map(h => <FilterChip key={h} label={h + ' hours'}

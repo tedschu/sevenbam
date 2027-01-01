@@ -7,7 +7,8 @@ test('availability email gives the league, local time, RSVP actions and a league
   assert.match(mail.subject, /Thursday.*Clover Club/);
   assert.match(mail.text, /Hi Pat,/);
   assert.match(mail.text, /Thursday at 7 PM CST/);
-  assert.match(mail.text, /Going.*Can’t make it/);
+  assert.match(mail.text, /down as going/);
+  assert.match(mail.text, /tap “Can’t make it”/);
   assert.ok(mail.text.includes('https://example.test/leagues'));
 });
 
