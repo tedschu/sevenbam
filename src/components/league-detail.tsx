@@ -1076,10 +1076,11 @@ export function LeagueDetail({
             title, changes, after: noticeEvent, where: 'Schedule',
             from: await fetchMyContact(),
           });
-      const { omitted } = await openGroupEmail({
+      const { omitted, canceled } = await openGroupEmail({
         self: await fetchMyEmail(), recipients, subject,
         body: noticeCanceled ? body : body + '\n\nIf you saved this meetup to your calendar, please update it.',
       });
+      if (canceled) return;
       if (omitted > 0) {
         setError(`${omitted} ${omitted === 1 ? 'address' : 'addresses'} did not fit — tell them directly.`);
         return;

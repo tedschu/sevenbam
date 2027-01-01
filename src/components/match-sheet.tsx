@@ -242,7 +242,7 @@ export function MatchSheet({
       from: await fetchMyContact(),
     });
 
-    const { omitted } = await openGroupEmail({
+    const { omitted, canceled } = await openGroupEmail({
       self: await fetchMyEmail(),
       recipients,
       subject,
@@ -250,6 +250,7 @@ export function MatchSheet({
     });
 
     setIsSaving(false);
+    if (canceled) return;
     if (omitted > 0) {
       // Said rather than swallowed: a message that quietly reached some of the
       // table is worse than one that names who it missed.

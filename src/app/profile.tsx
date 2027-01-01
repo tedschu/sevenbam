@@ -14,6 +14,7 @@ import { Card, InsetWell, ScreenScaffold, SectionHeader, TitleBlock } from '@/co
 import { colors, pillTones, radius, shadow, text } from '@/constants/design';
 import { refreshProfileSetup, useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 import { SupportEmail } from '@/lib/auth';
+import { EmailAppSetting } from '@/components/email-app-sheet';
 import { openSupportEmail } from '@/lib/contact';
 import { coordinatesOf, type Coordinates } from '@/lib/geo';
 import {
@@ -564,6 +565,8 @@ export default function ProfileScreen() {
           what every other screen is showing, which is closer to signing out
           than to a field. Drawn for nobody else — see GlobalViewRow. */}
       <GlobalViewRow />
+
+      <EmailAppSetting />
 
       {/* Reporting, and the only block on this screen that is here for somebody
           other than the member reading it.
