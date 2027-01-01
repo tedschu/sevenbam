@@ -55,6 +55,7 @@ import {
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { MyDuesCard } from '@/components/pay-dues';
+import { RemoveSeason } from '@/components/remove-season';
 import { SeasonDuesCard } from '@/components/season-dues';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
@@ -76,6 +77,7 @@ import {
   fetchLeagueFootprint,
   fetchLeagueMembers,
   fetchSeasons,
+  removeEmptySeason,
   updateSeason,
   fetchSessions,
   fetchSessionSeasonId,
@@ -439,7 +441,7 @@ export function LeagueDetail({
       // Default to the season being played rather than the newest, which may
       // already be finished.
       const active = found.find((season) => season.status === 'active') ?? found[0] ?? null;
-      setSeasonId((current) => current ?? active?.id ?? null);
+      setSeasonId(current => found.some(s => s.id === current) ? current : active?.id ?? null);
       setError(null);
     } catch {
       setLeagueFailed(true);
@@ -464,6 +466,7 @@ export function LeagueDetail({
    */
   const openSeatingRef = useRef(openSeating);
   /** The season the meetups below belong to, for the summary tile. */
+  const nextSeason = seasons.find(s => s.id !== seasonId && s.status === 'active');
   const activeSeason = seasons.find((season) => season.id === seasonId) ?? null;
 
   const seasonIdRef = useRef(seasonId);
@@ -1609,6 +1612,7 @@ export function LeagueDetail({
                 variant="soft"
                 size="md"
                 label="Cancel"
+                disabled={!!busy}
                 onPress={() => setSeasonDraft(null)}
                 style={{ flex: 1 }}
               />
@@ -1616,10 +1620,29 @@ export function LeagueDetail({
                 size="md"
                 label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save season' : 'Add season'}
                 busy={busy === 'season'}
+                disabled={!!busy}
                 onPress={() => saveSeason(seasonDraft)}
                 style={{ flex: 1 }}
               />
             </View>
+            {canRun && activeSeason?.status === 'active' && seasonDraft.id === activeSeason.id && currentSchedule?.shared && (
+              <RemoveSeason key={activeSeason.id} name={activeSeason.name} next={nextSeason?.name}
+                empty={!sessions.length && !pairs.length} disabled={!!busy || seasonDraft.name !== activeSeason.name}
+                remove={async () => {
+                  if (!nextSeason || busy) return;
+                  setBusy('remove-season');
+                  try {
+                    await removeEmptySeason(activeSeason, nextSeason);
+                    setSeasonDraft(null);
+                    stopEditing();
+                    setIsAddingSession(false);
+                    setSeasons(current => current.filter(s => s.id !== activeSeason.id));
+                    setSeasonId(nextSeason.id);
+                    setSuccess(`${activeSeason.name} removed. ${nextSeason.name} is now the default.`);
+                    await load();
+                  } finally { setBusy(null); }
+                }} />
+            )}
           </Card>
         ) : null}
 
@@ -1633,7 +1656,7 @@ export function LeagueDetail({
                 label={season.name}
                 selected={season.id === seasonId}
                 onPress={() => {
-                  if (season.id === seasonId) return;
+                  if (season.id === seasonId || busy === 'remove-season') return;
                   stopEditing();
                   setIsAddingSession(false);
                   setSeasonDraft(null);
