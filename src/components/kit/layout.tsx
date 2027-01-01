@@ -248,10 +248,13 @@ export function Card({
   children,
   padding = 16,
   gap = 14,
+  flat = false,
   onLayout,
   style,
   ref,
 }: {
+  /** Already inside another card, so it draws no surface of its own. */
+  flat?: boolean;
   ref?: React.Ref<View>;
   children: React.ReactNode;
   padding?: number;
@@ -264,8 +267,8 @@ export function Card({
       ref={ref}
       onLayout={onLayout}
       style={[
-        { backgroundColor: colors.surface, borderRadius: radius.card, padding, gap },
-        shadow.card,
+        flat ? { gap } : { backgroundColor: colors.surface, borderRadius: radius.card, padding, gap },
+        flat ? null : shadow.card,
         style,
       ]}>
       {children}

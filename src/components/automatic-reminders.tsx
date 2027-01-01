@@ -7,7 +7,19 @@ import { Card, CardLine } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
 import { supabase } from '@/lib/supabase';
 
-export function AutomaticReminders({ leagueId }: { leagueId: string }) {
+/** How long before each meetup reminders go out. Zero is off, and null is not known yet. */
+export function useReminderHours(leagueId: string) {
+  const [hours, setHours] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    supabase.from('league_reminders').select('hours_before').eq('league_id', leagueId).maybeSingle()
+      .then(({ data, error }) => { if (active && !error) setHours(data?.hours_before ?? 0); });
+    return () => { active = false; };
+  }, [leagueId]);
+  return [hours, setHours] as const;
+}
+
+export function AutomaticReminders({ leagueId, onSaved }: { leagueId: string; onSaved?: (hours: number) => void }) {
   const [hours, setHours] = useState<number | null>(null);
   const [choice, setChoice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,6 +47,7 @@ export function AutomaticReminders({ leagueId }: { leagueId: string }) {
         .upsert({ league_id: leagueId, hours_before: next });
       if (error) throw error;
       setHours(next);
+      onSaved?.(next);
       setChoice(null);
     } catch {
       setError('Couldn’t save reminders. Please try again.');
@@ -44,7 +57,7 @@ export function AutomaticReminders({ leagueId }: { leagueId: string }) {
   }
 
   const muted = [text.meta, { color: colors.inkMuted }];
-  return <Card gap={8}>
+  return <Card gap={8} flat>
     {hours === null ? (!error ? <Text style={muted}>Loading…</Text> :
       <Button label="Retry" onPress={() => { setError(''); setRetry(retry + 1); }} />) : <>
       {/* Turning it on asks when first, because emails can go out as soon as it is saved. */}

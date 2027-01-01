@@ -4,8 +4,8 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
 import { Button, GradientButton, IconButton, TextLink } from '@/components/kit/controls';
-import { Card, CardLine, CardRow, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
-import { DoneMark, SetupStep } from '@/components/setup-step';
+import { Card, CardRow, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
+import { SetupStep } from '@/components/setup-step';
 import { colors, text } from '@/constants/design';
 import { type DuesSetup, fetchDuesSetup, openDuesSetup, openStripeDashboard, refreshDuesSetup } from '@/lib/dues-setup';
 import { nextCheck } from '@/lib/dues-check';
@@ -71,25 +71,17 @@ export function useDuesSetup(leagueId: string) {
   return setup;
 }
 
-/** The dues section of the organizer's league page. Draws nothing unless dues are on for this league. */
-export function SeasonDuesCard({ leagueId, settings, onOpen }: { leagueId: string; settings?: DuesSettings; onOpen: () => void }) {
-  const setup = useDuesSetup(leagueId);
-  if (!setup) return null;
+/** What the organizer's league page says about dues. */
+export function SeasonDuesPanel({ leagueId, setup, settings, onOpen }: { leagueId: string; setup: DuesSetup; settings?: DuesSettings; onOpen: () => void }) {
+  const ready = setup.status === 'ready';
   return (
     <>
-      <PageSection title="Season dues" subtitle="What players pay, and where it goes" />
-      <Card gap={10}>
-        <CardRow {...priceLines(settings)} />
-        <CardLine />
-        <CardRow title={setup.status === 'not_started' ? 'Not taking payments yet' : `Paid out to ${setup.payee_name ?? 'an organizer'}`}
-          detail={stripeLines[setup.status]}>
-          {setup.status === 'ready' ? <DoneMark label="Stripe is connected" /> : null}
-        </CardRow>
-        <Button label="Open season dues" variant="plain" onPress={onOpen} />
-        {setup.is_payee && setup.status === 'ready' ? (
-          <TextLink label="Open Stripe dashboard" onPress={() => void openStripeDashboard(leagueId).catch(onOpen)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
-        ) : null}
-      </Card>
+      {settings?.is_on ? <CardRow {...priceLines(settings)} /> : null}
+      <CardRow title={setup.status === 'not_started' ? 'Not taking payments yet' : `Paid out to ${setup.payee_name ?? 'an organizer'}`} detail={stripeLines[setup.status]} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, paddingVertical: 6 }}>
+        <TextLink label={!ready ? 'Finish setting up' : settings?.is_on ? 'Change prices' : 'Set prices'} onPress={onOpen} />
+        {setup.is_payee && ready ? <TextLink label="Open Stripe" onPress={() => void openStripeDashboard(leagueId).catch(onOpen)} /> : null}
+      </View>
     </>
   );
 }

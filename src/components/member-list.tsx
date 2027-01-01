@@ -49,8 +49,8 @@ type Props = {
   onEndShare: (pair: SharedRegistration) => Promise<boolean>;
 };
 
-const face = (member: LeagueMember | undefined, id: string) =>
-  ({ id, initials: initialsOf(member?.profile?.name), photoUrl: member?.profile?.avatar_url });
+export const face = (member: LeagueMember | undefined, id: string, name?: string) =>
+  ({ id, initials: initialsOf(member?.profile?.name ?? name), photoUrl: member?.profile?.avatar_url });
 
 function Header({ title, detail, avatar, onClose }: { title: string; detail?: string; avatar?: ReactNode; onClose: () => void }) {
   return (
@@ -99,7 +99,7 @@ function Confirm({ title, body, action, cancel, busy, onConfirm, onCancel }: {
 }
 
 export function MemberList(props: Props) {
-  const { members, pairs, canRun, userId, contact, dues, filter, onFilter, error, clearError } = props;
+  const { members, pairs, canRun, userId, contact, dues, filter, onFilter, clearError } = props;
   const people = dues.people;
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string[] | null>(null);
@@ -110,13 +110,7 @@ export function MemberList(props: Props) {
   const current = filters.some(([key]) => key === filter) ? filter : 'all';
   const matching = inFilter(rows, current);
   const shown = current === 'all' && !all ? matching.slice(0, Preview) : matching;
-  const close = () => { setOpen(null); clearError(); };
   const show = (ids: string[]) => { clearError(); setOpen(ids); };
-
-  // Stepping down as organizer takes these controls away, so the sheet goes too.
-  const pair = canRun && open?.length === 2 ? pairs.find((item) => open.includes(item.first_player) && open.includes(item.second_player)) : undefined;
-  const member = canRun && open?.length === 1 ? members.find((item) => item.profile_id === open[0]) : undefined;
-  const sheet = { ...props, people, show, close, refresh: dues.refresh };
 
   return (
     <>
@@ -169,14 +163,28 @@ export function MemberList(props: Props) {
         })}
       </View>
       {shown.length < matching.length ? (
-        <Button variant="plain" label={`Show all ${members.length} players`} onPress={() => setAll(true)} />
+        <TextLink label={`See all ${members.length} players`} onPress={() => setAll(true)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
       ) : null}
 
-      <Sheet visible={!!(pair || member)} onClose={close}>
-        {error && (pair || member) ? <Text accessibilityRole="alert" style={danger}>{error}</Text> : null}
-        {pair ? <PairSheet key={pair.id} {...sheet} pair={pair} /> : member ? <MemberSheet key={member.profile_id} {...sheet} member={member} /> : null}
-      </Sheet>
+      <MemberSheets {...props} open={open} onOpen={setOpen} />
     </>
+  );
+}
+
+/** One player's or pair's details, wherever they were tapped. */
+export function MemberSheets(props: Props & { open: string[] | null; onOpen: (ids: string[] | null) => void }) {
+  const { members, pairs, canRun, dues, error, clearError, open, onOpen } = props;
+  const close = () => { onOpen(null); clearError(); };
+  const show = (ids: string[]) => { clearError(); onOpen(ids); };
+  // Stepping down as organizer takes these controls away, so the sheet goes too.
+  const pair = canRun && open?.length === 2 ? pairs.find((item) => open.includes(item.first_player) && open.includes(item.second_player)) : undefined;
+  const member = canRun && open?.length === 1 ? members.find((item) => item.profile_id === open[0]) : undefined;
+  const sheet = { ...props, people: dues.people, show, close, refresh: dues.refresh };
+  return (
+    <Sheet visible={!!(pair || member)} onClose={close}>
+      {error && (pair || member) ? <Text accessibilityRole="alert" style={danger}>{error}</Text> : null}
+      {pair ? <PairSheet key={pair.id} {...sheet} pair={pair} /> : member ? <MemberSheet key={member.profile_id} {...sheet} member={member} /> : null}
+    </Sheet>
   );
 }
 
