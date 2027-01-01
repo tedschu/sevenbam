@@ -5,7 +5,8 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 
-import { setupLinkRequest } from './link.ts';
+import { accountRequest } from './account.ts';
+import { dashboardLinkRequest, setupLinkRequest } from './link.ts';
 import { setupStatus, type StripeAccount } from './status.ts';
 
 const StripeUrl = 'https://api.stripe.com/v2/core';
@@ -50,7 +51,7 @@ export default {
       action?: unknown;
       native?: unknown;
     };
-    if (typeof league !== 'string' || (action !== 'start' && action !== 'refresh')) {
+    if (typeof league !== 'string' || !['start', 'refresh', 'dashboard'].includes(action as string)) {
       return bad(400, 'invalid_body');
     }
 
@@ -70,6 +71,7 @@ export default {
     const { data: saved, error: readError } = await accounts
       .select('stripe_account_id').eq('profile_id', userId).maybeSingle();
     if (readError) return bad(500, 'database_error');
+    if (action === 'dashboard' && !saved) return bad(409, 'not_set_up');
 
     try {
       let account: StripeAccount;
@@ -79,17 +81,8 @@ export default {
       } else {
         // The key makes a double tap, or a retry after a failed save, return the
         // same account rather than open a second one.
-        account = await stripe<StripeAccount>(key, '/accounts', {
-          contact_email: ctx.userClaims?.email,
-          dashboard: 'full',
-          identity: { country: 'us' },
-          configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
-          defaults: {
-            currency: 'usd',
-            responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' },
-          },
-          include: Includes,
-        }, `dues-account-${userId}`);
+        account = await stripe<StripeAccount>(key, '/accounts', accountRequest(ctx.userClaims?.email, Includes),
+          `dues-express-${userId}`);
       }
 
       const status = setupStatus(account);
@@ -100,13 +93,18 @@ export default {
         updated_at: new Date().toISOString(),
       });
       if (saveError) return bad(500, 'database_error');
-      if (action === 'refresh' || status === 'ready') return Response.json({ status });
+      if (action === 'refresh' || action === 'start' && status === 'ready') return Response.json({ status });
 
       // Native returns through a small page that hands control back to the app.
       const back = native === true
         ? `${origin}/dues-return.html`
         : `${origin}/leagues?dues=${encodeURIComponent(league)}`;
-      const link = await stripe<{ url: string }>(key, '/account_links', setupLinkRequest(account.id, back));
+      // An account with Stripe's full dashboard signs in there directly.
+      if (action === 'dashboard' && account.dashboard === 'full') {
+        return Response.json({ status, url: 'https://dashboard.stripe.com/' });
+      }
+      const link = await stripe<{ url: string }>(key, '/account_links',
+        action === 'dashboard' ? dashboardLinkRequest(account.id, back) : setupLinkRequest(account.id, back));
       return Response.json({ status, url: link.url });
     } catch {
       return bad(502, 'stripe_unavailable');

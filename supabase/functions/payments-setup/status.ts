@@ -2,6 +2,7 @@ export type SetupStatus = 'action_needed' | 'reviewing' | 'ready';
 
 export type StripeAccount = {
   id: string;
+  dashboard?: string | null;
   configuration?: {
     merchant?: { capabilities?: { card_payments?: { status?: string } | null } | null } | null;
   } | null;

@@ -1,13 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
 import { Button, GradientButton, IconButton, TextLink } from '@/components/kit/controls';
 import { Card, CardLine, CardRow, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
 import { SetupStep } from '@/components/setup-step';
 import { colors, text } from '@/constants/design';
-import { type DuesSetup, fetchDuesSetup, openDuesSetup, refreshDuesSetup } from '@/lib/dues-setup';
+import { type DuesSetup, fetchDuesSetup, openDuesSetup, openStripeDashboard, refreshDuesSetup } from '@/lib/dues-setup';
 import { priceLines } from '@/lib/dues-math';
 import type { DuesSettings } from '@/lib/season-dues-api';
 
@@ -17,19 +17,15 @@ const benefits = [
   'You can still take cash or Venmo',
 ];
 
-// Stripe offers an authenticator app first, which most organizers have never used.
 const stripeTips = [
   'Have your phone and your bank account details with you.',
-  'When Stripe asks for two-step sign-in, choose text message, not an authenticator app.',
-  'Not a registered business? Choose Individual.',
+  'Stripe sends a code to sign you in. There is no password to make.',
+  'The league details are filled in for you. Just check them.',
   'You can stop partway. Come back here to finish.',
 ];
 
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
-
-/** Organizers hold a full Stripe account of their own, so they sign in there themselves. */
-const openStripe = () => void Linking.openURL('https://dashboard.stripe.com/').catch(() => {});
 
 const stripeLines = {
   not_started: 'Connect Stripe to take card payments',
@@ -78,7 +74,7 @@ export function SeasonDuesCard({ leagueId, settings, onOpen }: { leagueId: strin
           detail={stripeLines[setup.status]} />
         <Button label="Open season dues" variant="plain" onPress={onOpen} />
         {setup.is_payee && setup.status === 'ready' ? (
-          <TextLink label="Open Stripe dashboard" onPress={openStripe} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
+          <TextLink label="Open Stripe dashboard" onPress={() => void openStripeDashboard(leagueId).catch(onOpen)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
         ) : null}
       </Card>
     </>
@@ -133,6 +129,12 @@ export function SeasonDuesScreen({ league, onBack }: {
     }
   };
 
+  const openStripe = async () => {
+    setError(null);
+    try { await openStripeDashboard(league.id); }
+    catch { setError('Could not open Stripe. Please try again.'); }
+  };
+
   const someoneElse = setup && setup.status !== 'not_started' && !setup.is_payee;
 
   return (
@@ -146,7 +148,7 @@ export function SeasonDuesScreen({ league, onBack }: {
       {setup ? (
         <SetupStep number={1} title={setup.status === 'ready' ? 'Stripe is ready' : 'Connect Stripe'}
           state={setup.status === 'ready' ? 'done' : 'now'} detail={stepOne(setup, !!someoneElse)}
-          action={setup.status === 'ready' && setup.is_payee ? <TextLink label="Open Stripe" onPress={openStripe} /> : undefined}>
+          action={setup.status === 'ready' && setup.is_payee ? <TextLink label="Open Stripe" onPress={() => void openStripe()} /> : undefined}>
           {!someoneElse && (setup.status === 'not_started' || setup.status === 'action_needed') ? (
             <View style={{ gap: 8 }}>
               <Text style={heading}>To make it easy</Text>
