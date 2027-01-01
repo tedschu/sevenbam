@@ -41,13 +41,14 @@ export function Editor({ label, value, numeric = false, placeholder, save, close
 }
 
 /** Who can find and join the league. Its name is changed beside the title. */
-export function LeagueSettings({ isPublic, maxMembers, archived, busy, onVisibility }: {
+export function LeagueSettings({ flat, isPublic, maxMembers, archived, busy, onVisibility }: {
+  flat?: boolean;
   isPublic: boolean; maxMembers: string; archived: boolean; busy: boolean;
   onVisibility: (isPublic: boolean, maxMembers: string) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <Card gap={8}>
+    <Card gap={8} flat={flat}>
       <Toggle value={isPublic} disabled={busy || archived} label="Open to join"
         onValueChange={(next) => void onVisibility(next, maxMembers)}
         description={archived ? 'Archived leagues are never listed'
@@ -72,7 +73,8 @@ export function LeagueSettings({ isPublic, maxMembers, archived, busy, onVisibil
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Archiving leads because it can be undone. Deleting is only offered while there is nothing to lose. */
-export function CloseLeague({ archived, busy, members, footprint, paidByCard, onArchive, onDelete }: {
+export function CloseLeague({ flat, archived, busy, members, footprint, paidByCard, onArchive, onDelete }: {
+  flat?: boolean;
   archived: boolean; busy: string | null; members: number; footprint: LeagueFootprint | null; paidByCard: boolean;
   onArchive: () => void;
   /** Says why when the league could not be deleted. */
@@ -84,7 +86,7 @@ export function CloseLeague({ archived, busy, members, footprint, paidByCard, on
     : paidByCard ? 'Not available after a card payment'
     : footprint.played ? 'Not available once scores are in' : null;
   return (
-    <Card gap={8}>
+    <Card gap={8} flat={flat}>
       <CardRow title={archived ? 'Unarchive' : 'Archive'}
         detail={archived ? 'Brings the league back as it was.' : 'Keeps every score. You can undo it.'}>
         <TextLink label={busy === 'archive' ? 'Saving…' : archived ? 'Unarchive' : 'Archive'} onPress={() => { if (!busy) onArchive(); }} />

@@ -212,7 +212,7 @@ export function formatFullWhen(dateTime: string, timeZone?: string | null) {
  * formatToParts rather than a string replace, because it is specifically the
  * meridiem that wants lowercasing — locales without one simply have no such part.
  */
-function formatTimeWithZone(date: Date, timeZone?: string | null) {
+export function formatTimeWithZone(date: Date, timeZone?: string | null) {
   return new Intl.DateTimeFormat(undefined, {
     timeZone: timeZone ?? undefined,
     hour: 'numeric',
