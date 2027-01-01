@@ -1321,6 +1321,12 @@ export function LeagueDetail({
           title={league.name}
           small
         />
+        {/* Said once and quietly: it is something to know, not something to do. */}
+        {isOrganizer && (organizer?.email || organizer?.phone) ? (
+          <Text style={[designText.meta, { color: designColors.inkMuted }]}>
+            Members can reach {members.filter(m => m.role === 'organizer').length === 1 ? 'you' : organizer.name ?? 'an organizer'} at {[organizer.email, organizer.phone].filter(Boolean).join(' or ')}.
+          </Text>
+        ) : null}
         {!isViewer && !canRun && currentSchedule && <RoleSummary memberRole={memberRole}
           subs={members.filter(m => m.is_substitute).map(m => memberName(m.profile_id))}
           pairs={pairs.map(p => memberName(p.first_player) + ' & ' + memberName(p.second_player))}
@@ -2542,7 +2548,7 @@ export function LeagueDetail({
 
       {/* Its own card, per the handoff — a mail chip, the label, then the address,
           rather than a block tucked under the roster. */}
-      {organizer && (organizer.email || organizer.phone) ? (
+      {!isOrganizer && organizer && (organizer.email || organizer.phone) ? (
         <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <View
@@ -2559,14 +2565,12 @@ export function LeagueDetail({
             <ThemedText
               type="label"
               style={{ color: designPillTones.info.fg, letterSpacing: 0.88 }}>
-              {isOrganizer ? 'EMAIL' : (organizer.name ?? 'ORGANIZER').toUpperCase()}
+              {(organizer.name ?? 'ORGANIZER').toUpperCase()}
             </ThemedText>
           </View>
           <ContactRows contact={organizer} />
           <ThemedText type="small" themeColor="textSecondary">
-            {isOrganizer
-              ? 'Everyone in this league can see this, so they can reach you.'
-              : 'Visible to members of this league.'}
+            Visible to members of this league.
           </ThemedText>
         </ThemedView>
       ) : null}
