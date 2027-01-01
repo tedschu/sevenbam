@@ -77,14 +77,15 @@ export type PlaceDetails = {
 
 export async function fetchPlaceDetails(
   placeId: string
-): Promise<{ location: PlaceDetails; timeZone: string | null }> {
-  const nothing = { location: null, timeZone: null };
+): Promise<{ location: PlaceDetails; timeZone: string | null; address: string | null }> {
+  const nothing = { location: null, timeZone: null, address: null };
   if (missingKey || !placeId) return nothing;
 
   try {
     const { data, error } = await supabase.functions.invoke<{
       location: { latitude: number; longitude: number } | null;
       timeZone: string | null;
+      address?: string | null;
     }>('places-autocomplete', { body: { placeId } });
 
     if (error) {
@@ -93,7 +94,7 @@ export async function fetchPlaceDetails(
       return nothing;
     }
 
-    return { location: data?.location ?? null, timeZone: data?.timeZone ?? null };
+    return { location: data?.location ?? null, timeZone: data?.timeZone ?? null, address: data?.address ?? null };
   } catch {
     return nothing;
   }

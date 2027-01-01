@@ -355,6 +355,8 @@ export function MatchSheet({
               fetchPlaceDetails(suggestion.placeId).then((details) => {
                 setCoordinates(details.location);
                 setTimeZone(details.timeZone);
+                // The full address, unless another venue was chosen meanwhile.
+                setLocationDetail((now) => now === suggestion.secondaryText ? details.address ?? now : now);
               });
             }}
             placeholder="Where you are playing"
