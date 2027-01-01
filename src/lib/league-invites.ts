@@ -1,3 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
+import { splitEmailInvite } from './email-invite-link';
 import type { PlayAs } from './joining';
 import { supabase } from './supabase';
 
@@ -50,4 +54,32 @@ export async function fetchMyInvites() {
 export async function answerInvite(invite: string, as: PlayAs | null) {
   const { error } = await supabase.rpc('answer_league_invite', { p_invite: invite, p_join: as !== null, p_as_substitute: as === 'substitute' });
   if (error) throw error;
+}
+
+const EmailInviteKey = 'email-invite';
+
+/** Keeps the invite an email named, so it is still known after signing in or switching accounts. */
+export async function rememberEmailInvite() {
+  if (Platform.OS !== 'web') return;
+  const { invite, rest } = splitEmailInvite(window.location.href);
+  if (!invite) return;
+  try {
+    await AsyncStorage.setItem(EmailInviteKey, invite);
+    window.history.replaceState(window.history.state, '', rest);
+  } catch {
+    // Without it the invite still shows for the right account. Only the explanation is lost.
+  }
+}
+
+export const forgetEmailInvite = () => AsyncStorage.removeItem(EmailInviteKey).catch(() => {});
+
+/** Why the emailed invite is not showing, or null when there is nothing to explain. */
+export async function emailInviteProblem(): Promise<'other_address' | 'gone' | null> {
+  const invite = await AsyncStorage.getItem(EmailInviteKey).catch(() => null);
+  if (!invite) return null;
+  const { data, error } = await supabase.rpc('email_invite_state', { p_invite: invite });
+  if (error) return null;
+  // Kept only while another account might still answer it.
+  if (data !== 'other_address') await forgetEmailInvite();
+  return data === 'other_address' || data === 'gone' ? data : null;
 }

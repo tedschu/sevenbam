@@ -16,6 +16,7 @@ import { PoolUpdatesProvider } from '@/components/pool-updates';
 import AppTabs from '@/components/app-tabs';
 import { LeagueInviteSheet } from '@/components/league-invite-sheet';
 import { EmailAppSheet } from '@/components/email-app-sheet';
+import { EmailInviteSheet } from '@/components/email-invite-sheet';
 import { HomeScreenSheet } from '@/components/home-screen-sheet';
 import { SetPasswordScreen } from '@/components/set-password-screen';
 import {
@@ -29,6 +30,7 @@ import {
 import { clearAdminStatus, refreshAdminStatus } from '@/hooks/use-global-view';
 import { clearProfileSetup, refreshProfileSetup } from '@/hooks/use-profile-setup';
 import { adoptRecoverySession, isPasswordResetPending } from '@/lib/auth';
+import { rememberEmailInvite } from '@/lib/league-invites';
 import { syncMyAvatar } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
 import LoginScreen from './login';
@@ -89,6 +91,7 @@ function AuthenticatedLayout() {
       // Stashed before the session is even known, because a signed-out visitor
       // gets sent to the login screen and the token would be gone by the time
       // they came back.
+      await rememberEmailInvite();
       const fromUrl = inviteTokenFromUrl();
       if (fromUrl) {
         setLandingInvite(fromUrl);
@@ -168,6 +171,7 @@ function AuthenticatedLayout() {
           <PoolUpdatesProvider key={session.user.id}>
             <AppTabs />
             <EmailAppSheet />
+            {inviteReady && <EmailInviteSheet email={session.user.email} />}
             {inviteReady && <LeagueInviteSheet key={session.user.id} userId={session.user.id}
               landingToken={landingInvite} clearLandingToken={() => { setLandingInvite(null); clearInviteParam(); }} />}
           </PoolUpdatesProvider>

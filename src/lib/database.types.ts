@@ -953,6 +953,7 @@ export type Database = {
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
       dismiss_league_interest: { Args: { p_id: string }; Returns: undefined }
+      email_invite_state: { Args: { p_invite: string }; Returns: string }
       preview_league_invite: { Args: { p_token: string }; Returns: Json }
       remove_empty_season: { Args: { p_season: string; p_name: string; p_next: string }; Returns: undefined }
       remove_league_member: {

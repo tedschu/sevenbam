@@ -35,7 +35,7 @@ export default {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `league-invite/${invite}` },
-        body: JSON.stringify({ from, to: [mail.email], ...inviteEmail(mail.league_name, mail.organizer_name, mail.email, origin) }),
+        body: JSON.stringify({ from, to: [mail.email], ...inviteEmail(mail.league_name, mail.organizer_name, mail.email, origin, invite) }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error(`Resend ${response.status}`);
