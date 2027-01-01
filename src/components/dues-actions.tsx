@@ -13,14 +13,26 @@ export const duesStates: Record<string, { label: string; tone: 'soon' | 'info' |
   waived: { label: 'Waived', tone: 'neutral' },
   no_fee: { label: 'No fee', tone: 'neutral' },
 };
+type Card = Pick<DuesPerson, 'status' | 'refunded_cents' | 'disputed'>;
+
+/** What the pill says. A refund or dispute is shown on top of the plain status. */
+export function duesPill(person: Card) {
+  if (person.status === 'unpaid' && person.refunded_cents > 0) return { label: 'Refunded', tone: 'soon' } as const;
+  if (person.status === 'paid_card' && person.disputed) return { label: 'Disputed', tone: 'soon' } as const;
+  return duesStates[person.status];
+}
+
 const muted = [text.body, { color: colors.inkMuted }];
 
 export function duesDetail(person: DuesPerson) {
   if (!person.kind) return 'Not playing';
   const kind = kinds[person.kind];
+  if (person.status === 'unpaid' && person.refunded_cents > 0) return `${kind}, refunded, needs to pay ${dollars(person.amount_cents ?? 0)}`;
   if (person.status === 'unpaid') return `${kind}, needs to pay ${dollars(person.amount_cents ?? 0)}`;
   if (person.status === 'paid_directly') return `${kind}, ${dollars(person.amount_cents ?? 0)} paid directly`;
-  if (person.status === 'paid_card') return `${kind}, ${dollars(person.amount_cents ?? 0)} by card`;
+  if (person.status === 'paid_card') {
+    return `${kind}, ${dollars(person.amount_cents ?? 0)} by card${person.refunded_cents > 0 ? `, ${dollars(person.refunded_cents)} refunded` : ''}`;
+  }
   return kind;
 }
 
@@ -36,9 +48,12 @@ export function DuesActions({ person, busy, act }: {
         </Text>
       ) : null}
       {person.status === 'paid_card' ? (
-        <Text style={muted}>Paid by card. To refund it, open your Stripe dashboard.</Text>
+        <Text style={muted}>{person.disputed
+          ? 'Their bank has disputed this payment. Reply in your Stripe dashboard. They can still play.'
+          : 'Paid by card. To refund it, open your Stripe dashboard.'}</Text>
       ) : person.status === 'unpaid' ? (
         <>
+          {person.refunded_cents > 0 ? <Text style={muted}>Their card payment was refunded in full, so they can’t play until this is settled.</Text> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <GradientButton label="Mark as paid" size="md" busy={busy} onPress={() => act('paid_directly')} style={{ flex: 1 }} />
             <Button label="Waive fee" variant="plain" size="md" busy={busy} onPress={() => act('waived')} style={{ flex: 1 }} />

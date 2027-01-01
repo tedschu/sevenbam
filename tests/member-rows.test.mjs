@@ -45,3 +45,11 @@ test('the paid number leaves out anyone waived or without a fee', () => {
   assert.equal(paidCount(dues({ c: 'waived', d: 'no_fee' })), null);
   assert.equal(paidCount([]), null);
 });
+
+test('refunds and disputes show in the row', () => {
+  const person = (status, rest = {}) => ({ profile_id: 'a', status, ...rest });
+  assert.equal(paymentStatus([person('unpaid', { refunded_cents: 8500 })]).label, 'Refunded');
+  assert.equal(paymentStatus([person('unpaid', { refunded_cents: 8500 }), person('unpaid')]).label, 'Unpaid');
+  assert.equal(paymentStatus([person('paid_card', { disputed: true }), person('paid_card')]).label, 'Disputed');
+  assert.equal(paymentStatus([person('paid_card', { refunded_cents: 2000 })]).label, 'Paid');
+});

@@ -7,7 +7,7 @@ export type RowMember = {
   profile: { name: string | null } | null;
 };
 export type RowPair = { id: string; first_player: string; second_player: string };
-export type RowDues = { profile_id: string; status: string };
+export type RowDues = { profile_id: string; status: string; refunded_cents?: number; disputed?: boolean };
 export type RowStatus = { label: string; tone: 'soon' | 'info' | 'neutral' };
 export type MemberRow = {
   key: string;
@@ -36,8 +36,9 @@ export function paymentStatus(dues: readonly RowDues[]): RowStatus | null {
   const owed = dues.filter((entry) => entry.status !== 'no_fee');
   if (!owed.length) return null;
   const settled = owed.filter((entry) => entry.status !== 'unpaid');
-  if (!settled.length) return { label: 'Unpaid', tone: 'soon' };
+  if (!settled.length) return { label: owed.every((entry) => entry.refunded_cents) ? 'Refunded' : 'Unpaid', tone: 'soon' };
   if (settled.length < owed.length) return { label: `${settled.length} of ${owed.length} paid`, tone: 'soon' };
+  if (settled.some((entry) => entry.status === 'paid_card' && entry.disputed)) return { label: 'Disputed', tone: 'soon' };
   return settled.every((entry) => entry.status === 'waived') ? { label: 'Waived', tone: 'neutral' } : { label: 'Paid', tone: 'info' };
 }
 
