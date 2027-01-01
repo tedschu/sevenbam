@@ -942,6 +942,11 @@ export type Database = {
       }
       turn_off_season_dues: { Args: { p_season: string }; Returns: undefined }
       record_season_dues: { Args: { p_season: string; p_profile: string; p_action: string }; Returns: undefined }
+      invite_to_league: { Args: { p_league: string; p_email: string }; Returns: string }
+      league_invite_list: { Args: { p_league: string }; Returns: { id: string; email: string; invited_at: string }[] }
+      cancel_league_invite: { Args: { p_invite: string }; Returns: undefined }
+      my_league_invites: { Args: never; Returns: { id: string; league_id: string; league_name: string; organizer_name: string | null; next_meetup: string | null; dues_cents: number | null }[] }
+      answer_league_invite: { Args: { p_invite: string; p_join: boolean }; Returns: string }
       send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }

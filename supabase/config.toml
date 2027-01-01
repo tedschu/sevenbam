@@ -460,6 +460,13 @@ verify_jwt = true
 import_map = "./functions/dues-checkout/deno.json"
 entrypoint = "./functions/dues-checkout/index.ts"
 
+[functions.invite-player]
+enabled = true
+# Organizers only. The database checks the role and the daily limit.
+verify_jwt = true
+import_map = "./functions/invite-player/deno.json"
+entrypoint = "./functions/invite-player/index.ts"
+
 [functions.stripe-webhook]
 enabled = true
 # No JWT. The caller is Stripe, which signs each message instead. The handler

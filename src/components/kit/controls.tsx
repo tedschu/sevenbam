@@ -281,19 +281,22 @@ export function TextLink({
   icon,
   color = colors.link,
   style,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
   icon?: IconName;
   color?: string;
   style?: StyleProp<ViewStyle>;
+  /** Says more than the label where several links read the same. */
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       hitSlop={12}
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       style={[{ flexDirection: 'row', alignItems: 'center', gap: 4 }, style]}>
       {icon ? <Icon name={icon} size={16} color={color} strokeWidth={2.4} /> : null}
       <Text style={{ fontFamily: fonts.semibold, fontSize: 14, lineHeight: 18, color }}>{label}</Text>
