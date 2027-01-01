@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
@@ -9,10 +9,10 @@ import { Icon } from '@/components/kit/icons';
 import { InsetWell } from '@/components/kit/layout';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import { colors, radius, text } from '@/constants/design';
-import { fetchDuesSetup } from '@/lib/dues-setup';
+import type { SeasonDues } from '@/hooks/use-season-dues';
 import type { LeagueMember, MembershipChange, Season } from '@/lib/leagues';
 import { countPeople, inFilter, type MemberFilter, memberRows, nameOf, roleOf } from '@/lib/member-rows';
-import { type DuesPerson, fetchSeasonDues, recordDues } from '@/lib/season-dues-api';
+import { type DuesPerson, recordDues } from '@/lib/season-dues-api';
 import type { SharedPlan, SharedRegistration } from '@/lib/shared-registration-api';
 
 const Preview = 6;
@@ -22,7 +22,6 @@ const danger = [text.meta, { color: colors.danger }];
 const line = { borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 14, gap: 10 } as const;
 
 type Props = {
-  leagueId: string;
   members: LeagueMember[];
   pairs: SharedRegistration[];
   plans: SharedPlan[];
@@ -34,6 +33,9 @@ type Props = {
   /** An organizer of a current league. Everyone else gets a plain list. */
   canRun: boolean;
   userId: string;
+  dues: SeasonDues;
+  filter: MemberFilter;
+  onFilter: (filter: MemberFilter) => void;
   busy: boolean;
   error: string | null;
   clearError: () => void;
@@ -77,29 +79,10 @@ function Confirm({ title, body, action, cancel, busy, onConfirm, onCancel }: {
 }
 
 export function MemberList(props: Props) {
-  const { leagueId, members, pairs, season, canRun, userId, error, clearError } = props;
-  const [filter, setFilter] = useState<MemberFilter>('all');
+  const { members, pairs, canRun, userId, dues, filter, onFilter, error, clearError } = props;
+  const people = dues.people;
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string[] | null>(null);
-  const [dues, setDues] = useState<{ season: string; people: DuesPerson[] } | null>(null);
-  const [duesFailed, setDuesFailed] = useState(false);
-  const [revision, setRevision] = useState(0);
-
-  // Members and pairs are in the list below because either can change what someone owes.
-  const seasonId = canRun && season?.status === 'active' ? season.id : null;
-  useEffect(() => {
-    if (!seasonId) return;
-    let active = true;
-    (async () => {
-      try {
-        const people = (await fetchDuesSetup(leagueId)) ? (await fetchSeasonDues(seasonId)).people : [];
-        if (active) { setDues({ season: seasonId, people }); setDuesFailed(false); }
-      } catch { if (active) setDuesFailed(true); }
-    })();
-    return () => { active = false; };
-  }, [leagueId, seasonId, members, pairs, revision]);
-
-  const people = dues?.season === seasonId ? dues?.people ?? [] : [];
   const rows = memberRows(members, pairs, people, userId);
   const filters = ([['all', 'All'], ['unpaid', 'Unpaid'], ['subs', 'Subs']] as const)
     .filter(([key]) => key === 'all' || countPeople(rows, key) > 0);
@@ -112,21 +95,21 @@ export function MemberList(props: Props) {
   // Stepping down as organizer takes these controls away, so the sheet goes too.
   const pair = canRun && open?.length === 2 ? pairs.find((item) => open.includes(item.first_player) && open.includes(item.second_player)) : undefined;
   const member = canRun && open?.length === 1 ? members.find((item) => item.profile_id === open[0]) : undefined;
-  const sheet = { ...props, people, show, close, refresh: () => setRevision((n) => n + 1) };
+  const sheet = { ...props, people, show, close, refresh: dues.refresh };
 
   return (
     <>
       {canRun && filters.length > 1 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {filters.map(([key, label]) => (
-            <FilterChip key={key} label={`${label} ${countPeople(rows, key)}`} selected={current === key} onPress={() => setFilter(key)} />
+            <FilterChip key={key} label={`${label} ${countPeople(rows, key)}`} selected={current === key} onPress={() => onFilter(key)} />
           ))}
         </View>
       ) : null}
-      {canRun && duesFailed ? (
+      {canRun && dues.failed ? (
         <View>
           <Text style={danger}>Couldn’t load who has paid.</Text>
-          <TextLink label="Try again" onPress={() => setRevision((n) => n + 1)} />
+          <TextLink label="Try again" onPress={dues.refresh} />
         </View>
       ) : null}
       <View>

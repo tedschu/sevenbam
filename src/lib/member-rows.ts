@@ -72,3 +72,9 @@ export const inFilter = (rows: readonly MemberRow[], filter: MemberFilter) =>
 /** People, not rows, so a pair counts as two. */
 export const countPeople = (rows: readonly MemberRow[], filter: MemberFilter) =>
   rows.reduce((total, row) => total + (filter === 'all' ? row.ids.length : filter === 'unpaid' ? row.unpaid : row.subs), 0);
+
+/** Of the people who owe a fee, how many have paid it. Anyone waived is left out of both. */
+export function paidCount(dues: readonly RowDues[]): { value: number; of: number } | null {
+  const owed = dues.filter((entry) => entry.status !== 'no_fee' && entry.status !== 'waived');
+  return owed.length ? { value: owed.filter((entry) => entry.status !== 'unpaid').length, of: owed.length } : null;
+}

@@ -1,9 +1,8 @@
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 
 import { CardHeading } from '@/components/kit/cards';
 import { Button, GradientButton, TextLink } from '@/components/kit/controls';
 import { Card, InsetWell } from '@/components/kit/layout';
-import { StatTile } from '@/components/kit/tiles';
 import { colors, text } from '@/constants/design';
 import type { SessionAttendance } from '@/lib/attendance';
 import type { LeagueSession } from '@/lib/leagues';
@@ -33,6 +32,13 @@ export function OrganizerDashboard({
     : attendance && attendance.expected_tables * SEATS_PER_MATCH - attendance.going;
   const remaining = scoresDue.reduce((sum, session) => sum + session.unplayed_tables, 0);
   const due = scoresDue[0];
+  // Before a draw, silence counts as going, so say how many have not answered.
+  const owing = next?.unpaid?.filter(person => person.would_play).length ?? 0;
+  const replies = attendance && [
+    attendance.not_going ? `${attendance.not_going} can’t make it.` : null,
+    attendance.no_answer ? `${attendance.no_answer} ${attendance.no_answer === 1 ? 'hasn’t' : 'haven’t'} replied and ${attendance.no_answer === 1 ? 'counts' : 'count'} as going.` : 'Everyone has replied.',
+    owing ? `${owing} ${owing === 1 ? 'hasn’t' : 'haven’t'} paid, so won’t be in the draw.` : null,
+  ].filter(Boolean).join(' ');
 
   return (
     <Card gap={14}>
@@ -43,25 +49,15 @@ export function OrganizerDashboard({
         <>
           <CardHeading pills={[]} date={new Date(next.date_time)} title={next.location}
             meta={formatWhen(next.date_time, next.time_zone)} edgeColor={tint} />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <StatTile label="Going" value={going ?? '—'} edgeColor={colors.teal} />
-            <StatTile label="Out" value={attendance?.not_going ?? '—'} edgeColor={colors.coral} />
-            <StatTile label={drawn ? 'Open seats' : 'Est. open'} value={openings ?? '—'} edgeColor={colors.yellow} />
-          </View>
           <Text style={[text.meta, { color: colors.inkMuted }]}>
             {going === undefined || openings === undefined
               ? 'Some counts are unavailable. Check the meetup details.'
               : drawn
                 ? [next.tables === 1 ? '1 table drawn' : `${next.tables} tables drawn`,
                     subs ? `${subs} ${subs === 1 ? 'substitute' : 'substitutes'} seated` : null,
-                    openings ? 'Check the substitute pool' : 'All seats filled'].filter(Boolean).join(' · ')
-                : going ? 'Open seats are estimated until you draw tables.' : 'A regular player must be going before you can draw tables.'}
+                    openings ? `${openings} open ${openings === 1 ? 'seat' : 'seats'}` : 'All seats filled'].filter(Boolean).join(' · ')
+                : going ? replies : 'A regular player must be going before you can draw tables.'}
           </Text>
-          {attendance && (
-            <Text style={[text.meta, { color: colors.inkMuted }]}>
-              {attendance.confirmed} confirmed · {attendance.no_answer} awaiting reply (included)
-            </Text>
-          )}
           {!drawn && !!going ? (
             <GradientButton label="Draw tables" icon="shuffle" busy={busy === next.id} onPress={() => draw(next)} />
           ) : null}
