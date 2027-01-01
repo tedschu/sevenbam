@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changedPayment, paymentState } from '../supabase/functions/stripe-webhook/refunds.ts';
+import { carriesOurFee, changedPayment, paymentState } from '../supabase/functions/stripe-webhook/refunds.ts';
 
 const event = (type, rest = {}) => ({ type, account: 'acct_1', livemode: false, data: { object: { payment_intent: 'pi_1' } }, ...rest });
 
@@ -20,4 +20,11 @@ test('only refunds that went through and live disputes count', () => {
   const disputed = (status) => paymentState([], [{ status }]).p_disputed;
   assert.deepEqual(['needs_response', 'under_review', 'lost'].map(disputed), [true, true, true]);
   assert.deepEqual(['won', 'prevented', 'warning_needs_response'].map(disputed), [false, false, false]);
+});
+
+test('a dispute that arrives before Stripe creates the fee is still ours', () => {
+  assert.equal(carriesOurFee({ application_fee: null, application_fee_amount: 500 }), true);
+  assert.equal(carriesOurFee({ application_fee: 'fee_1', application_fee_amount: 500 }), true);
+  assert.equal(carriesOurFee({ application_fee: null, application_fee_amount: null }), false);
+  assert.equal(carriesOurFee(null), false);
 });

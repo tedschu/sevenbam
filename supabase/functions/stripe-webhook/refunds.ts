@@ -20,3 +20,10 @@ export function paymentState(refunds: { amount: number; status: string }[], disp
     p_disputed: disputes.some((d) => Disputed.includes(d.status)),
   };
 }
+
+/**
+ * Whether a charge is one of ours. Stripe sets the fee's amount with the charge
+ * but creates the fee itself a moment later, so the amount is what to go by.
+ */
+export const carriesOurFee = (charge: { application_fee: string | null; application_fee_amount: number | null } | null) =>
+  Boolean(charge?.application_fee || charge?.application_fee_amount);
