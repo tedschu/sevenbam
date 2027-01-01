@@ -1,11 +1,11 @@
 import { InterestInbox } from '@/components/league-interest';
-import { MyInvites } from '@/components/my-invites';
 import { ProfileSetupBanner } from '@/components/profile-setup-banner';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
-import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
+import { Notifications } from '@/components/notifications';
+import { notificationCount, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { LeagueDetail } from '@/components/league-detail';
 import { PayDuesScreen } from '@/components/pay-dues';
 import { SeasonDuesScreen } from '@/components/season-dues';
@@ -202,7 +202,7 @@ function LeagueRow({ league, next, onPress }: { league: MyLeague; next: NextMeet
 
 export default function LeaguesScreen() {
   const globalView = useGlobalView();
-  const { updates, refresh } = usePoolUpdates();
+  const { updates, invites, refresh } = usePoolUpdates();
   const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
   const { editLeague, editMeetup, poolSession, joinedLeague, dues, payDues, paid } = useLocalSearchParams<{
@@ -383,10 +383,11 @@ export default function LeaguesScreen() {
       setRequestedMeetup(null);
       setOpenLeagueId(null);
     };
+    const waiting = notificationCount(updates.filter(item => item.notice_id !== poolTarget?.notice_id), invites);
     return (
       <>
-        {updates.some(item => item.notice_id !== poolTarget?.notice_id) && (
-          <Button variant="soft" label="View new substitute updates" onPress={back} />
+        {waiting > 0 && (
+          <Button variant="soft" label={`View ${waiting} ${waiting === 1 ? 'notification' : 'notifications'}`} onPress={back} />
         )}
         <LeagueDetail
           key={poolTarget?.notice_id ?? openLeague.id}
@@ -429,9 +430,8 @@ export default function LeaguesScreen() {
       {isLoading ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
 
       <ProfileSetupBanner />
-      <PoolInbox onOpen={openUpdate} />
+      <Notifications onOpen={openUpdate} />
       <InterestInbox />
-      <MyInvites />
 
       {live.map((league) => (
         <LeagueRow key={league.id} league={league} next={next[league.id]} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
