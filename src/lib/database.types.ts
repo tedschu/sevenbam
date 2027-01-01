@@ -944,7 +944,6 @@ export type Database = {
       record_season_dues: { Args: { p_season: string; p_profile: string; p_action: string }; Returns: undefined }
       invite_to_league: { Args: { p_league: string; p_email: string }; Returns: string }
       league_invite_list: { Args: { p_league: string }; Returns: { id: string; email: string; invited_at: string }[] }
-      email_invite_state: { Args: { p_invite: string }; Returns: string }
       cancel_league_invite: { Args: { p_invite: string }; Returns: undefined }
       my_league_invites: { Args: never; Returns: { id: string; league_id: string; league_name: string; organizer_name: string | null; next_meetup: string | null; dues_cents: number | null; has_dues: boolean; sub_dues_cents: number | null }[] }
       answer_league_invite: { Args: { p_invite: string; p_join: boolean; p_as_substitute?: boolean }; Returns: string }
@@ -952,6 +951,7 @@ export type Database = {
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
       dismiss_league_interest: { Args: { p_id: string }; Returns: undefined }
+      email_invite_state: { Args: { p_invite: string }; Returns: string }
       preview_league_invite: { Args: { p_token: string }; Returns: Json }
       remove_empty_season: { Args: { p_season: string; p_name: string; p_next: string }; Returns: undefined }
       remove_league_member: {
