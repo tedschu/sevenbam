@@ -171,8 +171,8 @@ function NewLeagueForm({
 
 /**
  * One league in the list. An archived one is dimmed rather than hidden — the
- * standings are still worth reading — and says so, since "You organize this" on
- * its own would suggest there is still something to organize.
+ * standings are still worth reading, and its line says so, since the Organizer
+ * label on its own would suggest there is still something to organize.
  */
 function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void }) {
   const isArchived = league.archived_at !== null;
@@ -184,12 +184,12 @@ function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void 
       /* A viewer is an admin in global view looking at a league they are not in.
          Said plainly, because a list that mixes leagues you belong to with
          leagues you are only reading has to tell them apart. */
-      status={
+      badge={
         league.role === 'organizer'
-          ? 'You organize this'
+          ? { label: 'Organizer', tone: 'you' }
           : league.role === 'viewer'
-            ? 'Not a member — viewing'
-            : 'Member'
+            ? { label: 'Not a member, viewing', tone: 'neutral' }
+            : { label: 'Member', tone: 'neutral' }
       }
       meta={isArchived ? 'Archived · standings still count' : 'Seasons, meetups and standings'}
       onPress={onPress}

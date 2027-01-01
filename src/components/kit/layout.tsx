@@ -220,6 +220,19 @@ export function SectionHeader({
   );
 }
 
+/**
+ * A major part of a long page: a rule, the title, and a line saying what it is
+ * for. Heavier than SectionHeader so the parts read as separate at a glance.
+ */
+export function PageSection({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <View style={{ gap: 2, marginTop: 8, marginBottom: -8, paddingTop: 18, borderTopWidth: 2, borderTopColor: colors.dashed }}>
+      <Text accessibilityRole="header" style={[text.sectionTitle, { color: colors.ink }]}>{title}</Text>
+      <Text style={[text.meta, { color: colors.inkMuted }]}>{subtitle}</Text>
+    </View>
+  );
+}
+
 /** White, radius 24, no border and no coloured left edge — the old bordered cards are gone. */
 export function Card({
   children,
