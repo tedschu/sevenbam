@@ -240,7 +240,9 @@ export function Card({
   gap = 14,
   onLayout,
   style,
+  ref,
 }: {
+  ref?: React.Ref<View>;
   children: React.ReactNode;
   padding?: number;
   onLayout?: ViewProps['onLayout'];
@@ -249,6 +251,7 @@ export function Card({
 }) {
   return (
     <View
+      ref={ref}
       onLayout={onLayout}
       style={[
         { backgroundColor: colors.surface, borderRadius: radius.card, padding, gap },

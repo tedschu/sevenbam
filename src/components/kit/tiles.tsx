@@ -113,14 +113,14 @@ export function DateTile({
 /**
  * The three-across summary at the top of a league — Members, Meetups, Season.
  *
- * Only Season is pressable (it opens the picker), and it earns a chevron and a
- * 2pt press travel to say so; the other two are plain numbers and must not look
- * tappable.
+ * A pressable tile earns a chevron and a 2pt press travel to say so. The rest are
+ * plain numbers and must not look tappable.
  */
 export function StatTile({
   value,
   multiline = false,
   label,
+  detail,
   edgeColor,
   onPress,
   accessibilityLabel,
@@ -128,13 +128,15 @@ export function StatTile({
   value: string | number;
   multiline?: boolean;
   label: string;
+  /** Set small after the value, such as "of 16". */
+  detail?: string;
   edgeColor: string;
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
   const content = (
     <TileSurface width="100%" height={72} edgeColor={edgeColor} borderRadius={radius.tileLg}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: '100%', paddingHorizontal: multiline ? 4 : 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%', paddingHorizontal: multiline ? 4 : 8 }}>
         <Text
           numberOfLines={multiline ? 2 : 1}
           adjustsFontSizeToFit
@@ -150,11 +152,14 @@ export function StatTile({
         >
           {value}
         </Text>
-        {onPress ? <Icon name="chevronDown" size={14} color={colors.inkMuted} strokeWidth={2.4} /> : null}
+        {detail ? <Text style={{ fontFamily: fonts.regular, fontSize: 13, lineHeight: 26, color: colors.inkMuted }}>{detail}</Text> : null}
       </View>
-      <Text style={{ fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.inkMuted }}>
-        {label}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        <Text style={{ fontFamily: fonts.regular, fontSize: 12, lineHeight: 16, color: colors.inkMuted }}>
+          {label}
+        </Text>
+        {onPress ? <Icon name="chevronRight" size={12} color={colors.inkMuted} strokeWidth={2.4} /> : null}
+      </View>
     </TileSurface>
   );
 
@@ -164,7 +169,7 @@ export function StatTile({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? `${label} ${value}`}
+      accessibilityLabel={accessibilityLabel ?? [label, value, detail].filter(Boolean).join(' ')}
       style={({ pressed }) => ({ flex: 1, transform: [{ translateY: pressed ? 2 : 0 }] })}>
       {content}
     </Pressable>

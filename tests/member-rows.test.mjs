@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countPeople, inFilter, memberRows, paymentStatus } from '../src/lib/member-rows.ts';
+import { countPeople, inFilter, memberRows, paidCount, paymentStatus } from '../src/lib/member-rows.ts';
 
 const person = (id, name, more = {}) => ({ profile_id: id, role: 'member', is_regular: true, is_substitute: false, profile: { name }, ...more });
 const members = [
@@ -39,4 +39,9 @@ test('roles are said in words', () => {
   const role = (more) => memberRows([person('x', 'X', more)], [], [], 'd')[0].role;
   assert.equal(role({ role: 'organizer', is_regular: false }), 'Organizer, not playing');
   assert.equal(role({ is_substitute: true }), 'Regular, also offered open seats');
+});
+test('the paid number leaves out anyone waived or without a fee', () => {
+  assert.deepEqual(paidCount(dues({ a: 'paid_card', b: 'unpaid', c: 'waived', d: 'no_fee', e: 'paid_directly' })), { value: 2, of: 3 });
+  assert.equal(paidCount(dues({ c: 'waived', d: 'no_fee' })), null);
+  assert.equal(paidCount([]), null);
 });

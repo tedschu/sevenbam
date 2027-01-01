@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 
 import { AutomaticReminders } from '@/components/automatic-reminders';
+import { LeagueNumbers } from '@/components/league-numbers';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
@@ -67,6 +68,7 @@ import { TablePlacement } from '@/components/table-placement';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { LeagueColors, OnAccent, Radius, Spacing } from '@/constants/theme';
+import { useSeasonDues } from '@/hooks/use-season-dues';
 import { useTheme } from '@/hooks/use-theme';
 import {
   createSeason,
@@ -132,6 +134,7 @@ import {
   parseTimeOfDay,
   SEATS_PER_MATCH,
 } from '@/lib/matches';
+import { type MemberFilter, paidCount } from '@/lib/member-rows';
 import { loadSeasonSchedule } from '@/lib/season-schedule';
 import { fetchUnpaidPlayers } from '@/lib/pay-dues';
 import { fetchSeasonPool } from '@/lib/substitute-pool';
@@ -276,10 +279,16 @@ export function LeagueDetail({
     ? 'You share a seat with ' + memberName(myPair.first_player === userId ? myPair.second_player : myPair.first_player)
     : [membership?.is_regular && 'Regular player', membership?.is_substitute && 'League substitute'].filter(Boolean).join(' · ');
 
-  const offsets = useRef<Record<string, number>>({});
+  // Measured when tapped. A position remembered from layout goes stale on web,
+  // where nothing reports that loading content above has pushed a section down.
+  const pageTop = useRef<View>(null);
+  const places = useRef<Record<string, View | null>>({});
   const jumpTo = (key: string) => {
-    const y = offsets.current[key];
-    if (y !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, y - 12) });
+    places.current[key]?.measureInWindow((_x, y) => {
+      pageTop.current?.measureInWindow((_left, top) => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, y - top) });
+      });
+    });
   };
   const [leagueFailed, setLeagueFailed] = useState(false);
   const [leagueLoaded, setLeagueLoaded] = useState(false);
@@ -289,6 +298,7 @@ export function LeagueDetail({
   const [success, setSuccess] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const scrollToEditor = useRef(false);
+  const [memberFilter, setMemberFilter] = useState<MemberFilter>('all');
   const [confirmation, setConfirmation] = useState<{ session: LeagueSession; action: 'cancel' | 'remove' } | null>(null);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [memberSuccess, setMemberSuccess] = useState<string | null>(null);
@@ -467,6 +477,8 @@ export function LeagueDetail({
   /** The season the meetups below belong to, for the summary tile. */
   const nextSeason = seasons.find(s => s.id !== seasonId && s.status === 'active');
   const activeSeason = seasons.find((season) => season.id === seasonId) ?? null;
+  // The loaded plan itself, not `pairs`, which can be a new empty list on every render.
+  const dues = useSeasonDues(league.id, canRun && activeSeason?.status === 'active' ? activeSeason.id : null, members, currentSchedule?.shared);
 
   const seasonIdRef = useRef(seasonId);
 
@@ -1283,6 +1295,7 @@ export function LeagueDetail({
    */
   const chronological = [...sessions].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time));
   const nextSession = chronological.find(session => !session.canceled_at && !isPast(session)) ?? null;
+  const nextAttendance = nextSession ? organizerAttendance(attendance?.[nextSession.id], nextSession.pool, regulars) : undefined;
   const scoresDue = chronological.filter(session =>
     !session.canceled_at && isPast(session) && session.unplayed_tables > 0
   );
@@ -1298,7 +1311,7 @@ export function LeagueDetail({
       <ScreenScaffold scrollRef={scrollRef}>
         {/* Back and share. The share sheet hands over the same invite link the
             card below copies, so the two cannot describe different leagues. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View ref={pageTop} collapsable={false} style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton icon="chevronLeft" accessibilityLabel="All leagues" onPress={onBack} />
           <View style={{ flex: 1 }} />
           {canRun && inviteFailed ? (
@@ -1336,10 +1349,20 @@ export function LeagueDetail({
 
         {!isViewer && !isArchived ? <MyDuesCard leagueId={league.id} onOpen={onPayDues} /> : null}
         {canRun && activeSeason && currentSchedule ? (
+          <LeagueNumbers
+            players={{ value: members.length, of: league.max_members }}
+            paid={paidCount(dues.people)}
+            going={nextAttendance ? { value: nextAttendance.going, of: nextSession?.tables ? null : nextAttendance.roster } : null}
+            onPlayers={() => { setMemberFilter('all'); jumpTo('members'); }}
+            onPaid={() => { setMemberFilter('unpaid'); jumpTo('members'); }}
+            onGoing={() => nextSession && jumpTo(nextSession.id)}
+          />
+        ) : null}
+        {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
             season={activeSeason.name}
             next={nextSession}
-            attendance={nextSession ? organizerAttendance(attendance?.[nextSession.id], nextSession.pool, regulars) : undefined}
+            attendance={nextAttendance}
             scoresDue={scoresDue}
             tint={tint}
             manage={() => nextSession && jumpTo(nextSession.id)}
@@ -1939,8 +1962,8 @@ export function LeagueDetail({
 
             return (
               <Card key={session.id}
+                ref={view => { places.current[session.id] = view; }}
                 onLayout={event => {
-                  offsets.current[session.id] = event.nativeEvent.layout.y;
                   const notice = pendingNotice.current;
                   if (notice?.session_id !== session.id || !session.pool) return;
                   pendingNotice.current = null;
@@ -2350,7 +2373,7 @@ export function LeagueDetail({
         </>
       ) : null}
 
-      <View onLayout={e => { offsets.current.members = e.nativeEvent.layout.y; }}>
+      <View ref={view => { places.current.members = view; }} collapsable={false}>
         <PageSection title="Members" subtitle={canRun ? 'Invite players, and tap anyone to change how they play' : 'Who plays in this league'} />
       </View>
       {isOrganizer ? (
@@ -2387,7 +2410,9 @@ export function LeagueDetail({
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         <MemberList
-          leagueId={league.id}
+          dues={dues}
+          filter={memberFilter}
+          onFilter={setMemberFilter}
           members={members}
           pairs={pairs}
           plans={plans}
