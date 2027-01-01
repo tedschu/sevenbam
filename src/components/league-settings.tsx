@@ -8,7 +8,8 @@ import type { LeagueFootprint } from '@/lib/leagues';
 
 const danger = [text.meta, { color: colors.danger }];
 
-function Editor({ label, value, numeric = false, placeholder, save, close }: {
+/** One field with Cancel and Save, in place of the thing it changes. */
+export function Editor({ label, value, numeric = false, placeholder, save, close }: {
   label: string; value: string; numeric?: boolean; placeholder?: string;
   save: (next: string) => Promise<boolean>; close: () => void;
 }) {
@@ -39,22 +40,14 @@ function Editor({ label, value, numeric = false, placeholder, save, close }: {
   );
 }
 
-/** The league itself: its name, and who can find and join it. */
-export function LeagueSettings({ name, isPublic, maxMembers, archived, busy, onName, onVisibility }: {
-  name: string; isPublic: boolean; maxMembers: string; archived: boolean; busy: boolean;
-  onName: (name: string) => Promise<boolean>;
+/** Who can find and join the league. Its name is changed beside the title. */
+export function LeagueSettings({ isPublic, maxMembers, archived, busy, onVisibility }: {
+  isPublic: boolean; maxMembers: string; archived: boolean; busy: boolean;
   onVisibility: (isPublic: boolean, maxMembers: string) => Promise<boolean>;
 }) {
-  const [editing, setEditing] = useState<'name' | 'limit' | null>(null);
-  const close = () => setEditing(null);
+  const [editing, setEditing] = useState(false);
   return (
     <Card gap={8}>
-      {editing === 'name' ? <Editor label="League name" value={name} save={onName} close={close} /> : (
-        <CardRow title="Name" detail={name}>
-          {archived ? null : <TextLink label="Edit" onPress={() => setEditing('name')} />}
-        </CardRow>
-      )}
-      <CardLine />
       <Toggle value={isPublic} disabled={busy || archived} label="Open to join"
         onValueChange={(next) => void onVisibility(next, maxMembers)}
         description={archived ? 'Archived leagues are never listed'
@@ -62,12 +55,12 @@ export function LeagueSettings({ name, isPublic, maxMembers, archived, busy, onN
       {isPublic ? (
         <>
           <CardLine />
-          {editing === 'limit' ? (
+          {editing ? (
             <Editor label="Member limit" value={maxMembers} numeric placeholder="No limit"
-              save={(next) => onVisibility(true, Number(next) ? next : '')} close={close} />
+              save={(next) => onVisibility(true, Number(next) ? next : '')} close={() => setEditing(false)} />
           ) : (
             <CardRow title="Member limit" detail={maxMembers ? `${maxMembers} ${maxMembers === '1' ? 'player' : 'players'}` : 'No limit'}>
-              {archived ? null : <TextLink label="Change" onPress={() => setEditing('limit')} />}
+              {archived ? null : <TextLink label="Change" onPress={() => setEditing(true)} />}
             </CardRow>
           )}
         </>
