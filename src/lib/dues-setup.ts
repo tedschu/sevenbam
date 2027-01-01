@@ -16,7 +16,7 @@ export async function fetchDuesSetup(league: string): Promise<DuesSetup | null> 
   return (data?.[0] as DuesSetup | undefined) ?? null;
 }
 
-async function call(league: string, action: 'start' | 'refresh') {
+async function call(league: string, action: 'start' | 'refresh' | 'dashboard') {
   const { data, error } = await supabase.functions.invoke<{ url?: string }>('payments-setup', {
     body: { league, action, native: Platform.OS !== 'web' },
   });
@@ -38,4 +38,12 @@ export async function openDuesSetup(league: string) {
     return;
   }
   await WebBrowser.openAuthSessionAsync(data.url, 'mahjong://leagues');
+}
+
+/** Opens the organizer's own Stripe dashboard. The link works once, so it is made on each tap. */
+export async function openStripeDashboard(league: string) {
+  const data = await call(league, 'dashboard');
+  if (!data?.url) throw new Error('No link');
+  if (Platform.OS === 'web') window.location.assign(data.url);
+  else await WebBrowser.openBrowserAsync(data.url);
 }
