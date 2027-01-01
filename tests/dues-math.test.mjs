@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayOf, dollars, endOfDay, feeEstimate, parsePrice } from '../src/lib/dues-math.ts';
+import { dayOf, dollars, endOfDay, feeEstimate, parsePrice, parseSubstitutePrice } from '../src/lib/dues-math.ts';
 
 test('prices are read as cents, with blank meaning not offered', () => {
   assert.equal(parsePrice('$100'), 10000);
@@ -21,4 +21,11 @@ test('the early price lasts through the chosen day', () => {
   assert.equal(dayOf(end), '2027-01-10');
   assert.equal(new Date(end).getHours(), 23);
   for (const bad of ['2027-02-30', '01/10/2027', '']) assert.equal(endOfDay(bad), null, bad);
+});
+
+test('substitutes can be free, other prices cannot', () => {
+  for (const free of ['0', '$0', '0.00', ' 0 ', '']) assert.equal(parseSubstitutePrice(free), null, free);
+  assert.equal(parseSubstitutePrice('25'), 2500);
+  for (const bad of ['4', '0.50', '-0', 'free']) assert.equal(parseSubstitutePrice(bad), undefined, bad);
+  assert.equal(parsePrice('0'), undefined);
 });

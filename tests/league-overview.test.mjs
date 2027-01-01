@@ -45,6 +45,7 @@ test('prices read as one line each', () => {
   const prices = { is_on: true, regular_cents: 10000, early_bird_cents: 8500, early_bird_until: '2027-01-10T18:00:00Z', shared_cents: null, substitute_cents: 2500 };
   assert.deepEqual(priceLines(prices), { title: 'Regular $100, substitute $25', detail: 'Early bird $85 until January 10' });
   assert.equal(priceLines({ ...prices, early_bird_cents: null }).detail, undefined);
+  assert.equal(priceLines({ ...prices, substitute_cents: null }).title, 'Regular $100, substitutes free');
   assert.equal(priceLines({ ...prices, is_on: false }).title, 'No prices yet');
   assert.equal(priceLines(undefined).title, 'No prices yet');
 });
