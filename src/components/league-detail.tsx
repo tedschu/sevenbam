@@ -1322,10 +1322,11 @@ export function LeagueDetail({
     <LeagueSettings isPublic={isPublic} maxMembers={maxMembers} archived={isArchived}
       busy={busy === 'visibility'} onVisibility={saveVisibility} />
   );
-  const inviteButton = (label: string, main: boolean) => {
+  // A phone opens its share sheet, which can copy too. The web copies.
+  const inviteButton = (what: string, main: boolean) => {
     if (!canRun) return null;
     if (inviteFailed) return <TextLink label="Retry invite link" onPress={retryInvite} />;
-    const props = { label: copied ? 'Copied' : label, disabled: !inviteUrl || resettingInvite, onPress: () => void copyInvite() };
+    const props = { label: copied ? 'Copied' : `${Platform.OS === 'web' ? 'Copy' : 'Share'} ${what}`, disabled: !inviteUrl || resettingInvite, onPress: () => void shareInvite() };
     return main ? <GradientButton size="sm" {...props} /> : <Button variant="plain" {...props} />;
   };
   const seasonForm = seasonDraft ? (
@@ -1400,16 +1401,8 @@ export function LeagueDetail({
           handoff's placement table — this screen leads with a back button rather
           than an app mark, so the curve has less to clear. */}
       <ScreenScaffold scrollRef={scrollRef}>
-        {/* Back and share. The share sheet hands over the same invite link the
-            card below copies, so the two cannot describe different leagues. */}
         <View ref={pageTop} collapsable={false} style={{ flexDirection: 'row', alignItems: 'center' }}>
           <IconButton icon="chevronLeft" accessibilityLabel="All leagues" onPress={onBack} />
-          <View style={{ flex: 1 }} />
-          {canRun && inviteFailed ? (
-            <TextLink label="Retry invite link" onPress={retryInvite} />
-          ) : canRun && inviteUrl ? (
-            <TextLink icon="share" label={copied ? 'Copied' : Platform.OS === 'web' ? 'Copy invite link' : 'Invite players'} onPress={shareInvite} />
-          ) : null}
         </View>
 
         {renaming && canRun ? (
@@ -1592,7 +1585,7 @@ export function LeagueDetail({
           <SetupStep number={3} title="Invite your players" state={steps.players}
             detail={steps.players === 'done' ? `${members.length} people are in the league`
               : 'Send the link. Everyone joins as a regular, and you can change that later.'}>
-            {steps.players === 'done' ? null : inviteButton('Copy invite link', steps.players === 'now')}
+            {steps.players === 'done' ? null : inviteButton('invite link', steps.players === 'now')}
           </SetupStep>
           <OptionalSetup leagueId={league.id} onOpenDues={onOpenDues} />
           <HowLeaguesWork />
@@ -2324,7 +2317,7 @@ export function LeagueDetail({
         {isOrganizer ? (
           <>
             <CardRow title="Invite link" detail={isArchived ? 'Off while the league is archived' : 'Anyone with the link can join'}>
-              {inviteButton('Copy link', true)}
+              {inviteButton('link', true)}
             </CardRow>
             <CardLine />
           </>
