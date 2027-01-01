@@ -1,13 +1,14 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
 import { Button, GradientButton, IconButton, TextLink } from '@/components/kit/controls';
 import { Card, CardLine, CardRow, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
-import { SetupStep } from '@/components/setup-step';
+import { DoneMark, SetupStep } from '@/components/setup-step';
 import { colors, text } from '@/constants/design';
 import { type DuesSetup, fetchDuesSetup, openDuesSetup, openStripeDashboard, refreshDuesSetup } from '@/lib/dues-setup';
+import { nextCheck } from '@/lib/dues-check';
 import { priceLines } from '@/lib/dues-math';
 import type { DuesSettings } from '@/lib/season-dues-api';
 
@@ -27,7 +28,7 @@ const stripeTips = [
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
 
-const stripeLines = {
+export const stripeLines = {
   not_started: 'Connect Stripe to take card payments',
   action_needed: 'Stripe needs more information',
   reviewing: 'Stripe is checking the details',
@@ -41,7 +42,7 @@ const stepOne = (setup: DuesSetup, someoneElse: boolean) => {
   return {
     not_started: 'Players pay by card when they join. The money goes to your own Stripe account.',
     action_needed: 'You’ve started, but Stripe needs more information before you can set prices.',
-    reviewing: 'Stripe is checking your details. There is nothing you need to do right now.',
+    reviewing: 'Stripe has your details and is reviewing them. There is nothing you need to do.',
     ready: 'Sign in there to see payouts and refunds.',
   }[setup.status];
 };
@@ -51,10 +52,20 @@ export function useDuesSetup(leagueId: string) {
   const [setup, setSetup] = useState<DuesSetup | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
-    fetchDuesSetup(leagueId).then(
-      (next) => { if (active) setSetup(next); },
-      () => { if (active) setSetup(null); }
-    );
+    void (async () => {
+      try {
+        const next = await fetchDuesSetup(leagueId);
+        if (active) setSetup(next);
+        // A review can finish while nobody is on the dues screen.
+        if (next?.is_payee && next.status === 'reviewing') {
+          await refreshDuesSetup(leagueId);
+          const fresh = await fetchDuesSetup(leagueId);
+          if (active) setSetup(fresh);
+        }
+      } catch {
+        // Keeps whatever loaded. Without a first answer there is nothing to draw.
+      }
+    })();
     return () => { active = false; };
   }, [leagueId]));
   return setup;
@@ -71,7 +82,9 @@ export function SeasonDuesCard({ leagueId, settings, onOpen }: { leagueId: strin
         <CardRow {...priceLines(settings)} />
         <CardLine />
         <CardRow title={setup.status === 'not_started' ? 'Not taking payments yet' : `Paid out to ${setup.payee_name ?? 'an organizer'}`}
-          detail={stripeLines[setup.status]} />
+          detail={stripeLines[setup.status]}>
+          {setup.status === 'ready' ? <DoneMark label="Stripe is connected" /> : null}
+        </CardRow>
         <Button label="Open season dues" variant="plain" onPress={onOpen} />
         {setup.is_payee && setup.status === 'ready' ? (
           <TextLink label="Open Stripe dashboard" onPress={() => void openStripeDashboard(leagueId).catch(onOpen)} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
@@ -88,6 +101,8 @@ export function SeasonDuesScreen({ league, onBack }: {
   const [setup, setSetup] = useState<DuesSetup | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checks, setChecks] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   // Stripe is asked every time, because returning from its page does not say
@@ -98,12 +113,15 @@ export function SeasonDuesScreen({ league, onBack }: {
       setSetup(next);
       setError(next ? null : 'Season dues are not available for this league.');
       if (next?.is_payee) {
+        setChecking(true);
         try {
           await refreshDuesSetup(league.id);
           next = await fetchDuesSetup(league.id);
           setSetup(next);
         } catch {
           setError('Could not check with Stripe. This may be out of date.');
+        } finally {
+          setChecking(false);
         }
       }
     } catch {
@@ -114,6 +132,13 @@ export function SeasonDuesScreen({ league, onBack }: {
   }, [league.id]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const wait = checking ? null : nextCheck(setup?.status, setup?.is_payee, checks);
+  useEffect(() => {
+    if (wait === null) return;
+    const timer = setTimeout(() => { setChecks((n) => n + 1); void load(); }, wait);
+    return () => clearTimeout(timer);
+  }, [wait, load]);
 
   const start = async () => {
     if (busy) return;
@@ -161,7 +186,19 @@ export function SeasonDuesScreen({ league, onBack }: {
             </View>
           ) : null}
           {someoneElse || setup.status === 'ready' ? null
-            : setup.status === 'reviewing' ? <Button label="Check again" busy={busy} onPress={() => void load()} />
+            : checking || wait !== null ? (
+              <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
+                <ActivityIndicator color={colors.link} />
+                <Text style={[text.body, { color: colors.ink, flex: 1 }]}>
+                  {setup.status === 'reviewing' ? 'Checking with Stripe. This page updates by itself.' : 'Checking with Stripe'}
+                </Text>
+              </View>
+            ) : setup.status === 'reviewing' ? (
+              <>
+                <Text style={small}>Stripe is still reviewing. You can leave this page and come back later.</Text>
+                <Button label="Check again" onPress={() => { setChecks(0); void load(); }} />
+              </>
+            )
             : <GradientButton label={setup.status === 'not_started' ? 'Set up payments' : 'Finish in Stripe'} busy={busy} onPress={start} />}
         </SetupStep>
       ) : null}
