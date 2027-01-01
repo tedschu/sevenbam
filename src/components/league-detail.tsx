@@ -38,6 +38,7 @@ import {
   IconButton,
   Pill,
   TextLink,
+  Toggle,
 } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon as KitIcon } from '@/components/kit/icons';
@@ -1379,6 +1380,8 @@ export function LeagueDetail({
               placeholderTextColor={designColors.placeholder}
               style={formFieldInput}
             />
+            {/* A running league has this on its own line in League setup. */}
+            {seasonDraft.id && !settingUp ? null : <>
             <Text style={formFieldLabel}>SUBSTITUTE SCORES</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {[true, false].map((count) => (
@@ -1393,6 +1396,7 @@ export function LeagueDetail({
             <ThemedText type="small">
               This changes season and All seasons totals. Scores and places on each table card stay the same.
             </ThemedText>
+            </>}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Button
                 variant="soft"
@@ -1887,6 +1891,15 @@ export function LeagueDetail({
     </>
   );
 
+  const subScores = activeSeason ? {
+    line: activeSeason.count_substitutes ? 'Count in the standings' : 'Left out of the standings',
+    panel: (
+      <Toggle label="Count substitute scores" description={`For ${activeSeason.name}, and in All seasons. Scores on each table stay the same.`}
+        value={activeSeason.count_substitutes} disabled={!!busy || !!seasonDraft}
+        onValueChange={(count_substitutes) => void saveSeason({ id: activeSeason.id, name: activeSeason.name, count_substitutes })} />
+    ),
+  } : null;
+
   /** What an organizer sees: a checklist while the league is new, then whatever the next meetup needs. */
   const organizerPage = () => settingUp ? (
     <>
@@ -1937,7 +1950,7 @@ export function LeagueDetail({
       </> : forms}
       {isLoading ? null : (
         <View ref={view => { places.current.setup = view; }} collapsable={false}>
-          <LeagueSetupCard leagueId={league.id} prices={dues.settings} onOpenDues={onOpenDues} lines={lines} panels={panels}
+          <LeagueSetupCard leagueId={league.id} prices={dues.settings} onOpenDues={onOpenDues} lines={lines} panels={panels} scores={subScores}
             open={setupOpen} onOpen={setSetupOpen} row={setupRow} onRow={setSetupRow} close={<>{closeLeague}{leaveLink}</>} />
         </View>
       )}

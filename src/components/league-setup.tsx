@@ -13,7 +13,7 @@ import type { DuesSettings } from '@/lib/season-dues-api';
 
 const muted = [text.meta, { color: colors.inkMuted }];
 
-export type SetupRow = 'name' | 'season' | 'members' | 'dues' | 'reminders' | 'close';
+export type SetupRow = 'name' | 'season' | 'scores' | 'members' | 'dues' | 'reminders' | 'close';
 type Shared = {
   leagueId: string;
   /** What each part is set to now. */
@@ -64,7 +64,9 @@ export function LeagueChecklist({ leagueId, lines, panels, prices, onOpenDues, s
 }
 
 /** Part two: the same things folded into one line, because running meetups matters more by now. */
-export function LeagueSetupCard({ leagueId, lines, panels, prices, onOpenDues, close, open, onOpen, row, onRow }: Shared & {
+export function LeagueSetupCard({ leagueId, lines, panels, prices, onOpenDues, close, scores, open, onOpen, row, onRow }: Shared & {
+  /** Whether substitute scores count, once there is a season to ask about. */
+  scores: { line: string; panel: ReactNode } | null;
   close: ReactNode; open: boolean; onOpen: (open: boolean) => void; row: SetupRow | null; onRow: (row: SetupRow | null) => void;
 }) {
   const dues = useDuesSetup(leagueId);
@@ -80,6 +82,7 @@ export function LeagueSetupCard({ leagueId, lines, panels, prices, onOpenDues, c
       {open ? <>
         {fold('name', 'Name and who can join', lines.name, panels.name)}
         {fold('season', 'Season', lines.season, panels.season)}
+        {scores ? fold('scores', 'Substitute scores', scores.line, scores.panel) : null}
         {fold('members', 'Members', lines.members, panels.members)}
         {dues ? fold('dues', 'Season dues', prices?.is_on ? priceLines(prices).title : stripeLines[dues.status],
           <SeasonDuesPanel leagueId={leagueId} setup={dues} settings={prices} onOpen={onOpenDues} />, dues.status === 'ready' && prices?.is_on ? 'done' : 'optional') : null}
