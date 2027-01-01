@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
+import { DuesActions, duesDetail, duesStates } from '@/components/dues-actions';
 import { Button, GradientButton, Pill, TextLink } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Card, SectionHeader } from '@/components/kit/layout';
@@ -10,28 +11,11 @@ import { dayOf, dollars, endOfDay, feeEstimate, parsePrice } from '@/lib/dues-ma
 import { fetchSeasons } from '@/lib/leagues';
 import { type DuesPerson, type DuesSettings, fetchSeasonDues, recordDues, saveSeasonDues, turnOffSeasonDues } from '@/lib/season-dues-api';
 
-const kinds: Record<string, string> = { regular: 'Regular', shared: 'Shared seat', substitute: 'Substitute' };
-const states: Record<string, { label: string; tone: 'sub' | 'info' | 'neutral' }> = {
-  unpaid: { label: 'Unpaid', tone: 'sub' },
-  paid_directly: { label: 'Paid', tone: 'info' },
-  paid_card: { label: 'Paid', tone: 'info' },
-  waived: { label: 'Waived', tone: 'neutral' },
-  no_fee: { label: 'No fee', tone: 'neutral' },
-};
 const muted = [text.body, { color: colors.inkMuted }];
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
 const messageOf = (cause: unknown, fallback: string) =>
   cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : fallback;
-
-function detail(person: DuesPerson) {
-  if (!person.kind) return 'Not playing';
-  const kind = kinds[person.kind];
-  if (person.status === 'unpaid') return `${kind}, needs to pay ${dollars(person.amount_cents ?? 0)}`;
-  if (person.status === 'paid_directly') return `${kind}, ${dollars(person.amount_cents ?? 0)} paid directly`;
-  if (person.status === 'paid_card') return `${kind}, ${dollars(person.amount_cents ?? 0)} by card`;
-  return kind;
-}
 
 function Field({ label, value, onChange, placeholder, numeric = true }: {
   label: string; value: string; onChange: (next: string) => void; placeholder: string; numeric?: boolean;
@@ -181,15 +165,15 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
           <Card gap={4}>
             {shown.people.map((person) => (
               <Pressable key={person.profile_id} accessibilityRole="button" disabled={person.status === 'no_fee'}
-                accessibilityLabel={`${person.name ?? 'Player'}, ${detail(person)}, ${states[person.status].label}${person.paid_twice ? ', also paid by card' : ''}`}
+                accessibilityLabel={`${person.name ?? 'Player'}, ${duesDetail(person)}, ${duesStates[person.status].label}${person.paid_twice ? ', also paid by card' : ''}`}
                 onPress={() => setOpen(person)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={heading}>{person.name ?? 'Player'}</Text>
-                  <Text style={small}>{detail(person)}</Text>
+                  <Text style={small}>{duesDetail(person)}</Text>
                   {person.paid_twice ? <Text style={[text.caption, { color: colors.danger }]}>Also paid by card</Text> : null}
                 </View>
-                <View><Pill {...states[person.status]} /></View>
+                <View><Pill {...duesStates[person.status]} /></View>
               </Pressable>
             ))}
           </Card>
@@ -199,27 +183,8 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
       <Sheet visible={open !== null} onClose={() => setOpen(null)}>
         {open ? (
           <View style={{ gap: 14 }}>
-            <SheetHeader title={open.name ?? 'Player'} eyebrow={<Text style={small}>{detail(open)}</Text>} onClose={() => setOpen(null)} />
-            {open.paid_twice ? (
-              <Text style={[text.body, { color: colors.danger }]}>
-                {open.name ?? 'This player'} has another card payment for this season. Refund the extra one in Stripe.
-              </Text>
-            ) : null}
-            {open.status === 'paid_card' ? (
-              <Text style={muted}>Paid by card. To refund it, open your Stripe dashboard.</Text>
-            ) : open.status === 'unpaid' ? (
-              <>
-                <Text style={muted}>Mark cash, Venmo or a check as paid. Seven Bam takes no fee on these.</Text>
-                <GradientButton label="Mark as paid" busy={busy} onPress={() => void act('paid_directly')} />
-                <Text style={muted}>Letting {open.name ?? 'them'} play for free?</Text>
-                <Button label="Waive fee" variant="outline" busy={busy} onPress={() => void act('waived')} />
-              </>
-            ) : (
-              <>
-                <Text style={muted}>Undo this if it was a mistake. They will show as unpaid again.</Text>
-                <Button label="Undo" variant="outline" busy={busy} onPress={() => void act('undo')} />
-              </>
-            )}
+            <SheetHeader title={open.name ?? 'Player'} eyebrow={<Text style={small}>{duesDetail(open)}</Text>} onClose={() => setOpen(null)} />
+            <DuesActions person={open} busy={busy} act={(action) => void act(action)} />
           </View>
         ) : null}
       </Sheet>
