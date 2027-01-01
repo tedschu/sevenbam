@@ -41,7 +41,7 @@ export function DuesActions({ person, busy, act }: {
         <>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <GradientButton label="Mark as paid" size="md" busy={busy} onPress={() => act('paid_directly')} style={{ flex: 1 }} />
-            <Button label="Waive fee" variant="outline" size="md" busy={busy} onPress={() => act('waived')} style={{ flex: 1 }} />
+            <Button label="Waive fee" variant="plain" size="md" busy={busy} onPress={() => act('waived')} style={{ flex: 1 }} />
           </View>
           <Text style={[text.meta, { color: colors.inkMuted }]}>Mark cash, Venmo or a check as paid. Seven Bam takes no fee on these.</Text>
         </>

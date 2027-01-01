@@ -1325,7 +1325,7 @@ export function LeagueDetail({
     if (!canRun) return null;
     if (inviteFailed) return <TextLink label="Retry invite link" onPress={retryInvite} />;
     const props = { label: copied ? 'Copied' : label, disabled: !inviteUrl || resettingInvite, onPress: () => void copyInvite() };
-    return main ? <GradientButton size="sm" {...props} /> : <Button variant="outline" {...props} />;
+    return main ? <GradientButton size="sm" {...props} /> : <Button variant="plain" {...props} />;
   };
   const seasonForm = seasonDraft ? (
           <Card gap={12}>
@@ -2296,7 +2296,7 @@ export function LeagueDetail({
               <GradientButton label="Add a meetup" size="md" onPress={startMeetup} />
             ) : null}
             {canRun && !settingUp && !seasonDraft ? (
-              <Button label="Start another season" variant="outline" onPress={() => {
+              <Button label="Start another season" variant="plain" onPress={() => {
                 scrollToEditor.current = true;
                 setSeasonDraft({ id: null, count_substitutes: false, name: `Season ${seasons.length + 1}` });
               }} />

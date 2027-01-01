@@ -63,7 +63,7 @@ export function SeasonDuesCard({ leagueId, settings, onOpen }: { leagueId: strin
         <CardLine />
         <CardRow title={setup.status === 'not_started' ? 'Not taking payments yet' : `Paid out to ${setup.payee_name ?? 'an organizer'}`}
           detail={stripeLines[setup.status]} />
-        <Button label="Open season dues" variant="outline" onPress={onOpen} />
+        <Button label="Open season dues" variant="plain" onPress={onOpen} />
         {setup.is_payee && setup.status === 'ready' ? (
           <TextLink label="Open Stripe dashboard" onPress={openStripe} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
         ) : null}

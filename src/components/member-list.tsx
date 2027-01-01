@@ -156,7 +156,7 @@ export function MemberList(props: Props) {
         })}
       </View>
       {shown.length < matching.length ? (
-        <Button label={`Show all ${members.length} players`} onPress={() => setAll(true)} />
+        <Button variant="plain" label={`Show all ${members.length} players`} onPress={() => setAll(true)} />
       ) : null}
 
       <Sheet visible={!!(pair || member)} onClose={close}>
