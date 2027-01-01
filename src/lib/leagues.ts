@@ -172,6 +172,28 @@ export async function fetchMyLeagues(userId: string, globalView = false): Promis
     .filter((league): league is MyLeague => league !== null);
 }
 
+export type NextMeetup = { date_time: string; time_zone: string | null } | 'none' | 'no season';
+
+/** What is next in each league, for the cards on the list. */
+export async function fetchNextMeetups(leagueIds: string[]): Promise<Record<string, NextMeetup>> {
+  if (!leagueIds.length) return {};
+  const { data, error } = await supabase.from('seasons')
+    .select('league_id, sessions:league_sessions(date_time, time_zone)')
+    .in('league_id', leagueIds)
+    .gte('sessions.date_time', new Date().toISOString())
+    .is('sessions.canceled_at', null);
+  if (error) throw error;
+  const next: Record<string, NextMeetup> = Object.fromEntries(leagueIds.map((id) => [id, 'no season']));
+  for (const season of data) {
+    for (const meetup of [null, ...season.sessions]) {
+      const known = next[season.league_id];
+      if (!meetup) next[season.league_id] = known === 'no season' ? 'none' : known;
+      else if (typeof known === 'string' || Date.parse(meetup.date_time) < Date.parse(known.date_time)) next[season.league_id] = meetup;
+    }
+  }
+  return next;
+}
+
 /**
  * Every league in the app, for an admin in global view.
  *
@@ -323,6 +345,8 @@ export async function setLeagueArchived(leagueId: string, archived: boolean) {
  */
 export type LeagueFootprint = {
   seasons: number;
+  /** In any season, canceled ones included. */
+  meetups: number;
   /** Tables the draw produced, across every season. */
   tables: number;
   /** Of those, the ones with scores recorded — the part that cannot be rebuilt. */
@@ -330,8 +354,10 @@ export type LeagueFootprint = {
 };
 
 export async function fetchLeagueFootprint(leagueId: string): Promise<LeagueFootprint> {
-  const [seasons, matches] = await Promise.all([
+  const [seasons, meetups, matches] = await Promise.all([
     supabase.from('seasons').select('id').eq('league_id', leagueId),
+    supabase.from('league_sessions').select('id, season:seasons!inner(league_id)', { count: 'exact', head: true })
+      .eq('season.league_id', leagueId),
     // Only drawn tables count here. A match merely tagged with the league has no
     // session and survives a delete as a pick-up game, so counting it would
     // overstate the damage.
@@ -343,12 +369,14 @@ export async function fetchLeagueFootprint(leagueId: string): Promise<LeagueFoot
   ]);
 
   if (seasons.error) throw seasons.error;
+  if (meetups.error) throw meetups.error;
   if (matches.error) throw matches.error;
 
   const drawn = matches.data ?? [];
 
   return {
     seasons: (seasons.data ?? []).length,
+    meetups: meetups.count ?? 0,
     tables: drawn.length,
     played: drawn.filter((match) => match.status === 'completed').length,
   };

@@ -10,6 +10,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   Share,
@@ -22,27 +23,30 @@ import {
 
 import { AutomaticReminders } from '@/components/automatic-reminders';
 import { LeagueNumbers } from '@/components/league-numbers';
+import { CloseLeague, LeagueSettings } from '@/components/league-settings';
+import { HowLeaguesWork, OptionalSetup, SetupStep } from '@/components/league-setup';
+import { MeetupRow } from '@/components/meetup-row';
 import { OrganizerDashboard } from '@/components/organizer-dashboard';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
 import { ContactRows } from '@/components/contact-rows';
 import { EmailGroupButton } from '@/components/email-group-button';
-import { CardHeading, type PillSpec } from '@/components/kit/cards';
+import { type PillSpec } from '@/components/kit/cards';
 import {
   Button,
   GradientButton,
   IconButton,
   Pill,
   TextLink,
-  Toggle,
 } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon as KitIcon } from '@/components/kit/icons';
 import {
   Card,
+  CardLine,
+  CardRow,
   InfoNote,
   InsetWell,
-  LeagueDot,
   ScreenScaffold,
   PageSection,
   TitleBlock,
@@ -134,6 +138,7 @@ import {
   parseTimeOfDay,
   SEATS_PER_MATCH,
 } from '@/lib/matches';
+import { meetupsToShow, seasonSpan, setupSteps } from '@/lib/league-overview';
 import { type MemberFilter, paidCount } from '@/lib/member-rows';
 import { loadSeasonSchedule } from '@/lib/season-schedule';
 import { fetchUnpaidPlayers } from '@/lib/pay-dues';
@@ -290,6 +295,14 @@ export function LeagueDetail({
       });
     });
   };
+  /** The one meetup open in the list. Undefined until somebody opens or closes one. */
+  const [pickedMeetup, setPickedMeetup] = useState<string | null | undefined>(poolTarget?.session_id);
+  const [allMeetups, setAllMeetups] = useState(false);
+  const openMeetupAt = (id: string) => {
+    setPickedMeetup(id);
+    // Once it has opened, so the position is measured with it in the list.
+    setTimeout(() => jumpTo(id), 80);
+  };
   const [leagueFailed, setLeagueFailed] = useState(false);
   const [leagueLoaded, setLeagueLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -330,8 +343,8 @@ export function LeagueDetail({
   const [drawPrompt, setDrawPrompt] = useState<string | null>(null);
   const [dropPrompt, setDropPrompt] = useState<string | null>(null);
   const [subPrompt, setSubPrompt] = useState<{ sessionId: string; area: string } | null>(null);
-  /** The league's name while an organizer is renaming it; null when not. */
-  const [leagueNameDraft, setLeagueNameDraft] = useState<string | null>(null);
+  /** The league's settings, opened from the first setup step. */
+  const [showSettings, setShowSettings] = useState(false);
   /**
    * The season being named: a new one (no id) or the one on screen. Null when the
    * form is closed.
@@ -426,7 +439,6 @@ export function LeagueDetail({
    * the difference between a warning somebody reads and one they click past.
    */
   const [footprint, setFootprint] = useState<LeagueFootprint | null>(null);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   /**
    * How to reach the organizer. Only members get an answer — this whole screen is
@@ -798,21 +810,15 @@ export function LeagueDetail({
     }
   };
 
-  const saveLeagueName = async () => {
-    const name = leagueNameDraft?.trim() ?? '';
-    if (!name) {
-      setError('A league needs a name.');
-      return;
-    }
+  const saveLeagueName = async (name: string) => {
     setBusy('league-name');
     try {
       await updateLeague(league.id, { name, color: league.color });
-      setLeagueNameDraft(null);
-      setError(null);
       // The name on this screen comes from the list behind it.
       onChanged();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not rename the league.');
+      return true;
+    } catch {
+      return false;
     } finally {
       setBusy(null);
     }
@@ -931,7 +937,7 @@ export function LeagueDetail({
 
   const showDraw = (session: LeagueSession) => {
     setDrawPrompt(session.id);
-    jumpTo(session.id);
+    openMeetupAt(session.id);
   };
 
   const draw = async (session: LeagueSession, rule: TableRule) => {
@@ -1145,10 +1151,12 @@ export function LeagueDetail({
       });
       onChanged();
       setError(null);
+      return true;
     } catch (cause) {
       setIsPublic(previous.isPublic);
       setMaxMembers(previous.maxMembers);
       setError(cause instanceof Error ? cause.message : 'Could not change who can join.');
+      return false;
     } finally {
       setBusy(null);
     }
@@ -1236,24 +1244,13 @@ export function LeagueDetail({
       await deleteLeague(league.id);
       onChanged();
       onBack();
+      return null;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not delete this league.');
-      setIsConfirmingDelete(false);
+      return cause && typeof cause === 'object' && 'message' in cause ? String(cause.message) : 'Could not delete this league.';
     } finally {
       setBusy(null);
     }
   };
-
-  /**
-   * Deleting is offered only while nothing has been played.
-   *
-   * The same rule as a host deleting a match: once there is a record other people
-   * are in, it stops being one person's to erase, and archiving keeps the
-   * standings intact. Until the footprint has loaded the answer is "no", because
-   * offering an irreversible action on unknown data is the one mistake here that
-   * cannot be undone.
-   */
-  const canDelete = isOrganizer && footprint !== null && footprint.played === 0;
 
   /**
    * Who runs the league, which decides whether stepping down is on offer. Counted
@@ -1303,6 +1300,99 @@ export function LeagueDetail({
     if (seasonId) router.push({ pathname: '/leaderboard', params: { league: league.id, season: seasonId } });
   };
 
+  // A member answers inside a meetup, so the next one starts open for them.
+  const openMeetup = pickedMeetup === undefined ? (canRun ? null : nextSession?.id ?? null) : pickedMeetup;
+  const shownMeetups = meetupsToShow(sessions, loadedAt, allMeetups, openMeetup);
+
+  // Only once it is known what the league holds, so a running one never flashes its setup steps.
+  const hasMeetup = sessions.length > 0 || !!footprint?.meetups;
+  const steps = setupSteps(hasMeetup, members.length > 1);
+  const settingUp = canRun && leagueLoaded && !leagueFailed && footprint !== null && !steps.finished;
+  const startMeetup = () => {
+    scrollToEditor.current = true;
+    setIsAddingSession(true);
+  };
+  const revealEditor = (event: LayoutChangeEvent) => {
+    if (!scrollToEditor.current) return;
+    scrollToEditor.current = false;
+    scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
+  };
+  const settings = (
+    <LeagueSettings name={league.name} isPublic={isPublic} maxMembers={maxMembers} archived={isArchived}
+      busy={busy === 'visibility'} onName={saveLeagueName} onVisibility={saveVisibility} />
+  );
+  const inviteButton = (label: string, main: boolean) => {
+    if (!canRun) return null;
+    if (inviteFailed) return <TextLink label="Retry invite link" onPress={retryInvite} />;
+    const props = { label: copied ? 'Copied' : label, disabled: !inviteUrl || resettingInvite, onPress: () => void copyInvite() };
+    return main ? <GradientButton size="sm" {...props} /> : <Button variant="plain" {...props} />;
+  };
+  const seasonForm = seasonDraft ? (
+          <Card gap={12}>
+            <Text style={formFieldLabel}>{seasonDraft.id ? 'SEASON NAME' : 'NEW SEASON'}</Text>
+            <TextInput
+              value={seasonDraft.name}
+              onChangeText={(name) => setSeasonDraft({ ...seasonDraft, name })}
+              maxLength={60}
+              autoFocus
+              selectTextOnFocus
+              placeholder="Fall 2026"
+              placeholderTextColor={designColors.placeholder}
+              style={formFieldInput}
+            />
+            <Text style={formFieldLabel}>SUBSTITUTE SCORES</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[true, false].map((count) => (
+                <FilterChip
+                  key={String(count)}
+                  label={count ? 'Count in standings' : 'Exclude'}
+                  selected={seasonDraft.count_substitutes === count}
+                  onPress={() => setSeasonDraft({ ...seasonDraft, count_substitutes: count })}
+                />
+              ))}
+            </View>
+            <ThemedText type="small">
+              This changes season and All seasons totals. Scores and places on each table card stay the same.
+            </ThemedText>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                variant="soft"
+                size="md"
+                label="Cancel"
+                disabled={!!busy}
+                onPress={() => setSeasonDraft(null)}
+                style={{ flex: 1 }}
+              />
+              <GradientButton
+                size="md"
+                label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save season' : 'Add season'}
+                busy={busy === 'season'}
+                disabled={!!busy}
+                onPress={() => saveSeason(seasonDraft)}
+                style={{ flex: 1 }}
+              />
+            </View>
+            {canRun && activeSeason?.status === 'active' && seasonDraft.id === activeSeason.id && currentSchedule?.shared && (
+              <RemoveSeason key={activeSeason.id} name={activeSeason.name} next={nextSeason?.name}
+                empty={!sessions.length && !pairs.length} disabled={!!busy || seasonDraft.name !== activeSeason.name}
+                remove={async () => {
+                  if (!nextSeason || busy) return;
+                  setBusy('remove-season');
+                  try {
+                    await removeEmptySeason(activeSeason, nextSeason);
+                    setSeasonDraft(null);
+                    stopEditing();
+                    setIsAddingSession(false);
+                    setSeasons(current => current.filter(s => s.id !== activeSeason.id));
+                    setSeasonId(nextSeason.id);
+                    setSuccess(`${activeSeason.name} removed. ${nextSeason.name} is now the default.`);
+                    await load();
+                  } finally { setBusy(null); }
+                }} />
+            )}
+          </Card>
+  ) : null;
+
   return (
     <>
       {/* The ribbon is placed a little tighter than the tab screens', per the
@@ -1322,15 +1412,10 @@ export function LeagueDetail({
         </View>
 
         <TitleBlock
-          leading={<LeagueDot color={tint} size={10} />}
-          eyebrow={
-            isOrganizer
-              ? 'Organizer'
-              : isViewer
-                ? 'Not a member — viewing'
-                : `${members.length} ${members.length === 1 ? 'member' : 'members'}`
-          }
+          badge={<Pill {...(isOrganizer ? { label: 'Organizer', tone: 'you' as const }
+            : { label: isViewer ? 'Not a member, viewing' : 'Member', tone: 'neutral' as const })} />}
           title={league.name}
+          subtitle={settingUp ? 'Three steps and you’re ready to play' : activeSeason?.name}
           small
         />
         {/* Said once and quietly: it is something to know, not something to do. */}
@@ -1348,32 +1433,27 @@ export function LeagueDetail({
           manage={() => jumpTo('members')} />}
 
         {!isViewer && !isArchived ? <MyDuesCard leagueId={league.id} onOpen={onPayDues} /> : null}
-        {canRun && activeSeason && currentSchedule ? (
+        {canRun && !settingUp && activeSeason && currentSchedule ? (
           <LeagueNumbers
             players={{ value: members.length, of: league.max_members }}
             paid={paidCount(dues.people)}
             going={nextAttendance ? { value: nextAttendance.going, of: nextSession?.tables ? null : nextAttendance.roster } : null}
             onPlayers={() => { setMemberFilter('all'); jumpTo('members'); }}
             onPaid={() => { setMemberFilter('unpaid'); jumpTo('members'); }}
-            onGoing={() => nextSession && jumpTo(nextSession.id)}
+            onGoing={() => nextSession && openMeetupAt(nextSession.id)}
           />
         ) : null}
-        {canRun && activeSeason && currentSchedule ? (
+        {canRun && !settingUp && activeSeason && currentSchedule ? (
           <OrganizerDashboard
-            season={activeSeason.name}
             next={nextSession}
             attendance={nextAttendance}
             scoresDue={scoresDue}
             tint={tint}
-            manage={() => nextSession && jumpTo(nextSession.id)}
+            manage={() => nextSession && openMeetupAt(nextSession.id)}
             draw={showDraw}
             scoring={openScoring}
             busy={busy}
-            schedule={isAddingSession || editingSession ? undefined : () => {
-              scrollToEditor.current = true;
-              setIsAddingSession(true);
-            }}
-            standings={openStandings}
+            schedule={isAddingSession || editingSession ? undefined : startMeetup}
           />
         ) : null}
 
@@ -1402,7 +1482,6 @@ export function LeagueDetail({
             </Card>
           ) : <ActivityIndicator />
         ) : null}
-        {!canRun && activeSeason ? <TextLink icon="bars" label="Season standings" onPress={openStandings} /> : null}
 
       {/* Stated once, at the top, before anything below it looks broken for no
           apparent reason. */}
@@ -1486,196 +1565,53 @@ export function LeagueDetail({
         </Card>
       ) : null}
 
+      {settingUp ? (
+        <>
+          <SetupStep number={1} title="Name your league" state="done"
+            detail={isPublic ? (maxMembers ? `Open to join, up to ${maxMembers} players` : 'Open to join') : 'Invite-only'}
+            action={<TextLink label={showSettings ? 'Close' : 'Edit'} onPress={() => setShowSettings(!showSettings)} />} />
+          {showSettings ? settings : null}
+          <SetupStep number={2} title="Add a season and meetups" state={steps.meetups}
+            detail={hasMeetup ? (sessions.length ? `${activeSeason?.name}, ${seasonSpan(sessions)}` : 'Your meetups are below')
+              : activeSeason ? `${activeSeason.name} is ready. Add its dates and place.`
+              : 'A season is a run of meetups, like Winter. Add the dates and place.'}>
+            {hasMeetup || seasonDraft || isAddingSession ? null : activeSeason ? (
+              <GradientButton label="Add a meetup" onPress={startMeetup} />
+            ) : <GradientButton label="Create a season" onPress={() => setSeasonDraft(firstSeason)} />}
+          </SetupStep>
+          {seasonDraft && !activeSeason ? seasonForm : null}
+          <SetupStep number={3} title="Invite your players" state={steps.players}
+            detail={steps.players === 'done' ? `${members.length} people are in the league`
+              : 'Send the link. Everyone joins as a regular, and you can change that later.'}>
+            {steps.players === 'done' ? null : inviteButton('Copy invite link', steps.players === 'now')}
+          </SetupStep>
+          <OptionalSetup leagueId={league.id} onOpenDues={onOpenDues} />
+          <HowLeaguesWork />
+        </>
+      ) : null}
+
       {/* The organizer's sections run in the order a league is set up: the
           league itself, its seasons and meetups, its members, then the optional
           parts, and closing it last. */}
-      {isOrganizer ? <PageSection title="League" subtitle="Its name, and who can find and join it" /> : null}
-        {canRun && leagueNameDraft === null ? (
-          <TextLink
-            icon="pencil"
-            label="Rename league"
-            onPress={() => setLeagueNameDraft(league.name)}
-            style={{ alignSelf: 'flex-start' }}
-          />
-        ) : null}
-        {leagueNameDraft !== null ? (
-          <Card gap={12}>
-            <Text style={formFieldLabel}>LEAGUE NAME</Text>
-            <TextInput
-              value={leagueNameDraft}
-              onChangeText={setLeagueNameDraft}
-              maxLength={60}
-              autoFocus
-              placeholderTextColor={designColors.placeholder}
-              style={formFieldInput}
-            />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                variant="soft"
-                size="md"
-                label="Cancel"
-                onPress={() => setLeagueNameDraft(null)}
-                style={{ flex: 1 }}
-              />
-              <GradientButton
-                size="md"
-                label={busy === 'league-name' ? 'Saving…' : 'Save name'}
-                busy={busy === 'league-name'}
-                onPress={saveLeagueName}
-                style={{ flex: 1 }}
-              />
-            </View>
-          </Card>
-        ) : null}
-
-      {/* Discoverability, organizers only. A member should not be able to publish
-          a group they do not run. The database agrees (the update policy on
-          leagues is organizer-only), so this is the UI matching the rule rather
-          than the rule itself. */}
-      {isOrganizer ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <Toggle
-            value={isPublic}
-            onValueChange={(next) => saveVisibility(next, maxMembers)}
-            disabled={busy === 'visibility' || isArchived}
-            label="Open to join"
-            description={
-              isArchived
-                ? 'Archived leagues are never listed, whichever way this is set. The setting is kept for when it is unarchived.'
-                : isPublic
-                  ? 'Listed in Find a League for anyone signed in, including the next meetup venue and address.'
-                  : 'Invite-only. Only people with a valid invitation link can join.'
-            }
-          />
-
-          {isPublic ? (
-            <View style={styles.field}>
-              <ThemedText type="label" themeColor="textSecondary">
-                Member limit
-              </ThemedText>
-              <TextInput
-                value={maxMembers}
-                onChangeText={(next) => setMaxMembers(next.replace(/[^0-9]/g, ''))}
-                // Saved on blur rather than per keystroke, so typing "12" does not
-                // briefly publish a league capped at 1.
-                onBlur={() => saveVisibility(isPublic, maxMembers)}
-                placeholder="No limit"
-                keyboardType="number-pad"
-                placeholderTextColor={theme.placeholder}
-                style={[styles.input, { color: theme.text, borderColor: theme.rule }]}
-              />
-              <ThemedText type="small" themeColor="textSecondary">
-                {members.length} of {maxMembers || '∞'} taken. Blank means no limit.
-              </ThemedText>
-            </View>
-          ) : null}
-        </ThemedView>
+      {isOrganizer && !isLoading && !settingUp ? (
+        <>
+          <PageSection title="League" subtitle="Who can find and join it" />
+          {settings}
+        </>
       ) : null}
 
-      <PageSection title="Seasons and meetups" subtitle="When and where you play" />
-
-      {/* Seasons. A league with none yet shows nothing to switch between, so the
-          picker only appears once there is a choice to make. */}
-      <View style={{ gap: 10 }}>
-        {canRun && leagueLoaded && !leagueFailed && !seasons.length && !seasonDraft ? (
-          <Card gap={12}>
-            <Text style={[designText.bodyStrong, { color: designColors.ink }]}>Start your first season</Text>
-            <Text style={[designText.body, { color: designColors.inkMuted }]}>
-              Season 1 excludes substitute scores from the standings. You can change this later.
-            </Text>
-            <GradientButton label="Create Season 1" busy={busy === 'season'} onPress={() => saveSeason(firstSeason)} />
-            <Button variant="soft" label="Customize season" disabled={busy === 'season'} onPress={() => setSeasonDraft(firstSeason)} />
-          </Card>
-        ) : null}
-        {!canRun || activeSeason ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 18 }}>
-            <Text style={[designText.bodyStrong, { color: designColors.ink, flex: 1, minWidth: 70 }]}>
-              {activeSeason?.name ?? 'No season has been set up yet.'}
-            </Text>
-            {canRun && activeSeason && !seasonDraft ? (
-              <TextLink
-                icon="pencil"
-                label="Edit season"
-                onPress={() => setSeasonDraft(activeSeason)}
-              />
-            ) : null}
-            {canRun && !seasonDraft ? (
-              <TextLink
-                icon="plus"
-                label="New season"
-                onPress={() => setSeasonDraft({ id: null, count_substitutes: false, name: `Season ${seasons.length + 1}` })}
-              />
-            ) : null}
-          </View>
-        ) : null}
-        {seasonDraft ? (
-          <Card gap={12}>
-            <Text style={formFieldLabel}>{seasonDraft.id ? 'SEASON NAME' : 'NEW SEASON'}</Text>
-            <TextInput
-              value={seasonDraft.name}
-              onChangeText={(name) => setSeasonDraft({ ...seasonDraft, name })}
-              maxLength={60}
-              autoFocus
-              selectTextOnFocus
-              placeholder="Fall 2026"
-              placeholderTextColor={designColors.placeholder}
-              style={formFieldInput}
-            />
-            <Text style={formFieldLabel}>SUBSTITUTE SCORES</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {[true, false].map((count) => (
-                <FilterChip
-                  key={String(count)}
-                  label={count ? 'Count in standings' : 'Exclude'}
-                  selected={seasonDraft.count_substitutes === count}
-                  onPress={() => setSeasonDraft({ ...seasonDraft, count_substitutes: count })}
-                />
-              ))}
-            </View>
-            <ThemedText type="small">
-              This changes season and All seasons totals. Scores and places on each table card stay the same.
-            </ThemedText>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button
-                variant="soft"
-                size="md"
-                label="Cancel"
-                disabled={!!busy}
-                onPress={() => setSeasonDraft(null)}
-                style={{ flex: 1 }}
-              />
-              <GradientButton
-                size="md"
-                label={busy === 'season' ? 'Saving…' : seasonDraft.id ? 'Save season' : 'Add season'}
-                busy={busy === 'season'}
-                disabled={!!busy}
-                onPress={() => saveSeason(seasonDraft)}
-                style={{ flex: 1 }}
-              />
-            </View>
-            {canRun && activeSeason?.status === 'active' && seasonDraft.id === activeSeason.id && currentSchedule?.shared && (
-              <RemoveSeason key={activeSeason.id} name={activeSeason.name} next={nextSeason?.name}
-                empty={!sessions.length && !pairs.length} disabled={!!busy || seasonDraft.name !== activeSeason.name}
-                remove={async () => {
-                  if (!nextSeason || busy) return;
-                  setBusy('remove-season');
-                  try {
-                    await removeEmptySeason(activeSeason, nextSeason);
-                    setSeasonDraft(null);
-                    stopEditing();
-                    setIsAddingSession(false);
-                    setSeasons(current => current.filter(s => s.id !== activeSeason.id));
-                    setSeasonId(nextSeason.id);
-                    setSuccess(`${activeSeason.name} removed. ${nextSeason.name} is now the default.`);
-                    await load();
-                  } finally { setBusy(null); }
-                }} />
-            )}
-          </Card>
-        ) : null}
-
-        {/* Only once there is a choice to make. The summary tile above names the
-            season either way. */}
+      {settingUp && !activeSeason ? null : (
+        <>
+          <PageSection title="Seasons and meetups" subtitle="When and where you play" />
+          {seasonDraft ? <View onLayout={revealEditor}>{seasonForm}</View> : null}
+          {leagueLoaded && !isLoading && !seasons.length && !seasonDraft ? (
+            <Card gap={12}>
+              <Text style={[designText.body, { color: designColors.inkMuted }]}>No season has been set up yet.</Text>
+              {canRun ? <GradientButton label="Create a season" onPress={() => setSeasonDraft(firstSeason)} /> : null}
+            </Card>
+          ) : null}
+        {/* Only once there is a choice to make. The card below names the season
+            either way. */}
         {seasons.length > 1 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {seasons.map((season) => (
@@ -1695,28 +1631,11 @@ export function LeagueDetail({
             ))}
           </View>
         ) : null}
-      </View>
+        </>
+      )}
 
       {seasonId && currentSchedule ? (
         <>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -8 }}>
-            <Text accessibilityRole="header" style={[designText.cardTitle, { color: designColors.ink }]}>Meetups</Text>
-            {canRun && (isAddingSession || editingSession) ? (
-              <TextLink
-                label="Cancel"
-                onPress={() => {
-                  // Editing and adding are the same fields, so leaving one has to
-                  // put the other back rather than opening both at once.
-                  if (editingSession) stopEditing();
-                  else setIsAddingSession(false);
-                }}
-              />
-            ) : null}
-          </View>
-          {canRun && !isAddingSession && !editingSession ? (
-            <GradientButton label="Add a meetup" icon="plus" size="md" onPress={() => setIsAddingSession(true)} />
-          ) : null}
-
           {success ? (
             <View style={{ backgroundColor: designPillTones.info.bg, borderRadius: designRadius.inset, padding: 12 }}>
               <Text style={[designText.bodyStrong, { color: designPillTones.info.fg }]}>{success}</Text>
@@ -1745,21 +1664,20 @@ export function LeagueDetail({
           ) : null}
 
           {isAddingSession || editingSession ? (
-            <View key={editingSession?.id ?? 'new-meetup'} onLayout={(event) => {
-              if (scrollToEditor.current) {
-                scrollToEditor.current = false;
-                scrollRef.current?.scrollTo({ y: event.nativeEvent.layout.y, animated: true });
-              }
-            }}>
+            <View key={editingSession?.id ?? 'new-meetup'} onLayout={revealEditor}>
             <Card gap={16}>
-              {editingSession ? <Text style={[designText.sectionTitle, { color: designColors.ink }]}>Edit meetup</Text> : null}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={[designText.sectionTitle, { color: designColors.ink }]}>{editingSession ? 'Edit meetup' : 'Add a meetup'}</Text>
+                {/* One form does both jobs, so leaving it puts back whichever was open. */}
+                <TextLink label="Cancel" onPress={() => { if (editingSession) stopEditing(); else setIsAddingSession(false); }} />
+              </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TextInput
                   value={sessionDate}
                   onChangeText={value => { setSessionDate(value); clearScheduleError(); }}
                   placeholder="2026-09-05"
                   placeholderTextColor={designColors.placeholder}
-                  style={[formFieldInput, { flex: 1 }]}
+                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
                 />
                 <TextInput
                   value={sessionTime}
@@ -1767,7 +1685,7 @@ export function LeagueDetail({
                   placeholder="7:00 pm"
                   placeholderTextColor={designColors.placeholder}
                   autoCapitalize="none"
-                  style={[formFieldInput, { flex: 1 }]}
+                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
                 />
               </View>
               {/* Repeating, for a league that meets on a schedule rather than
@@ -1921,9 +1839,16 @@ export function LeagueDetail({
             />
           )}
 
-          {/* One card per meetup, newest first — the organizer's weekly job, and
-              the reason this section leads the screen. */}
-          {sessions.map((session, index) => {
+          <Card gap={12}>
+            <CardRow title={activeSeason?.name ?? 'Season'} detail={seasonSpan(sessions)}>
+              <TextLink label="Standings" onPress={openStandings} />
+            </CardRow>
+            {canRun && !seasonDraft ? (
+              <TextLink label="Edit season" style={{ alignSelf: 'flex-start' }}
+                onPress={() => { scrollToEditor.current = true; setSeasonDraft(activeSeason); }} />
+            ) : null}
+          {/* A short list, soonest first. Everything about a meetup opens under its row. */}
+          {shownMeetups.map((session) => {
             const drawn = session.tables > 0;
             const response = attendance?.[session.id];
             const leftOut = session.unpaid?.filter((player) => player.would_play).length ?? 0;
@@ -1953,40 +1878,33 @@ export function LeagueDetail({
                the card while the tables are still packing up is the case to
                design for. */
             const canScore = canRun && drawn && (canceled ? session.played : isPast(session));
-            /* The note explaining Draw and the pool, on the first meetup that
-               still has them rather than on every card. The handoff puts it under
-               each one; repeated down a season of six meetups it becomes a wall,
-               and it is the same two sentences every time. */
-            const firstActionable =
-              sessions.findIndex((other) => !other.played && !other.canceled_at) === index && canRun;
+            /* The note explaining Draw and the pool, on the next meetup only.
+               Repeated down a season it becomes a wall. */
+            const firstActionable = canRun && nextSession?.id === session.id;
+            const mine = response?.isRegular && !myPair && !response.mine && !isPast(session) && !canceled;
 
             return (
-              <Card key={session.id}
+              <MeetupRow key={session.id}
                 ref={view => { places.current[session.id] = view; }}
-                onLayout={event => {
+                onLayout={() => {
                   const notice = pendingNotice.current;
                   if (notice?.session_id !== session.id || !session.pool) return;
                   pendingNotice.current = null;
-                  scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 12), animated: false });
+                  jumpTo(session.id);
                   acknowledge(notice);
-                }}>
-                <CardHeading
-                  date={new Date(session.date_time)}
-                  edgeColor={tint}
-                  pills={pills}
-                  title={`${session.sequence} · ${session.location}`}
-                  meta={[
-                    formatWhen(session.date_time, session.time_zone),
-                    isOrganizer && !canceled && counts
-                      ? `${counts.going} in${
-                          counts.not_going > 0 ? ` · ${counts.not_going} out` : ''
-                        }`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  leagueColor={tint}
-                />
+                }}
+                date={new Date(session.date_time)}
+                timeZone={session.time_zone}
+                edgeColor={tint}
+                pills={pills}
+                title={session.location}
+                detail={[
+                  formatWhen(session.date_time, session.time_zone),
+                  isOrganizer && !canceled && !isPast(session) && counts ? `${counts.going} going` : null,
+                  mine ? 'you haven’t replied' : null,
+                ].filter(Boolean).join(', ')}
+                open={openMeetup === session.id}
+                onToggle={() => setPickedMeetup(openMeetup === session.id ? null : session.id)}>
 
                 {isOrganizer && counts && !canceled && !isPast(session) && (
                   <ThemedText type="small" themeColor="textSecondary">
@@ -2367,46 +2285,41 @@ export function LeagueDetail({
                     ]}
                   />
                 ) : null}
-              </Card>
+              </MeetupRow>
             );
           })}
+            {allMeetups || shownMeetups.length < sessions.length ? (
+              <TextLink label={allMeetups ? 'Show fewer' : `See all ${sessions.length} meetups`}
+                onPress={() => setAllMeetups(!allMeetups)} style={{ alignSelf: 'flex-start' }} />
+            ) : null}
+            {canRun && hasMeetup && !isAddingSession && !editingSession ? (
+              <GradientButton label="Add a meetup" size="md" onPress={startMeetup} />
+            ) : null}
+            {canRun && !settingUp && !seasonDraft ? (
+              <Button label="Start another season" variant="plain" onPress={() => {
+                scrollToEditor.current = true;
+                setSeasonDraft({ id: null, count_substitutes: false, name: `Season ${seasons.length + 1}` });
+              }} />
+            ) : null}
+          </Card>
         </>
       ) : null}
 
+      {settingUp && members.length < 2 ? null : (
+        <>
       <View ref={view => { places.current.members = view; }} collapsable={false}>
-        <PageSection title="Members" subtitle={canRun ? 'Invite players, and tap anyone to change how they play' : 'Who plays in this league'} />
+        <PageSection title="Members" subtitle={canRun && dues.people.length ? 'Who plays, and who has paid' : 'Who plays in this league'} />
       </View>
-      {isOrganizer ? (
-        <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-          <ThemedText type="label" themeColor="textSecondary">Invite link</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {isArchived
-              ? 'Invites are disabled while this league is archived.'
-              : 'Only organizers can copy the link. Anyone who receives a valid link can join, so share it with care.'}
-          </ThemedText>
-          {canRun && inviteFailed ? (
-            <TextLink label="Retry invite link" onPress={retryInvite} />
-          ) : (
-            <GradientButton
-              label={copied ? 'Copied' : canRun && !inviteUrl ? 'Loading invite link…' : 'Copy invite link'}
-              disabled={!canRun || !inviteUrl || resettingInvite}
-              onPress={copyInvite}
-            />
-          )}
-          {canRun && resetInviteConfirm ? (
-            <InsetWell>
-              <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">Previously shared links will stop working. Existing league members are not affected.</ThemedText>
-              <Button variant="danger" label="Reset invite link" busy={busy === 'invite'} onPress={resetInvite} />
-              <Button variant="plain" label="Keep existing link" disabled={busy === 'invite'} onPress={() => setResetInviteConfirm(false)} />
-            </InsetWell>
-          ) : canRun ? (
-            <TextLink label="Reset invite link" onPress={() => setResetInviteConfirm(true)} />
-          ) : null}
-        </ThemedView>
-      ) : null}
 
-      <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
+      <Card gap={10}>
+        {isOrganizer ? (
+          <>
+            <CardRow title="Invite link" detail={isArchived ? 'Off while the league is archived' : 'Anyone with the link can join'}>
+              {inviteButton('Copy link', true)}
+            </CardRow>
+            <CardLine />
+          </>
+        ) : null}
         {memberSuccess && <ThemedText accessibilityRole="alert" type="smallBold">{memberSuccess}</ThemedText>}
         {memberError && <ThemedText accessibilityRole="alert" type="small" style={{ color: theme.danger }}>{memberError}</ThemedText>}
         <MemberList
@@ -2431,13 +2344,15 @@ export function LeagueDetail({
           onEndShare={unlinkShared}
         />
 
-        {/* Writing to the league, for whoever runs it. Under the roster it reaches,
-            and still offered on an archived league: telling members a season has
-            been wound up is exactly when it is wanted. */}
-        {isOrganizer && members.length > 1 ? (
-          <View style={styles.emailMembers}>
+        {/* Writing to the league, for whoever runs it. Still offered on an archived
+            league: telling members a season has been wound up is exactly when it
+            is wanted. */}
+        {isOrganizer ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
+            {members.length > 1 ? (
             <EmailGroupButton
-              label="Email members"
+              label="Email all players"
+              link
               gather={() => fetchLeagueMemberEmails(league.id)}
               subject={`${league.name} · update`}
               // The next meetup, when there is one, so the commonest message — a
@@ -2454,14 +2369,21 @@ export function LeagueDetail({
                 .filter((line, index) => index < 3 || line.length > 0)
                 .join('\n')}
             />
+            ) : null}
+            {canRun && !resetInviteConfirm ? <TextLink label="Reset invite link" onPress={() => setResetInviteConfirm(true)} /> : null}
           </View>
         ) : null}
-
-        {/* The organizer's details, for members of this league only. Worded from
-            the reader's side: an organizer looking at their own league should see
-            what everyone else can see about them, not be told how to email
-            themselves. */}
-      </ThemedView>
+        {canRun && resetInviteConfirm ? (
+          <InsetWell>
+            <ThemedText type="defaultSemiBold">Reset the invite link?</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">Previously shared links will stop working. Existing league members are not affected.</ThemedText>
+            <Button variant="danger" label="Reset invite link" busy={busy === 'invite'} onPress={resetInvite} />
+            <Button variant="plain" label="Keep existing link" disabled={busy === 'invite'} onPress={() => setResetInviteConfirm(false)} />
+          </InsetWell>
+        ) : null}
+      </Card>
+        </>
+      )}
 
       {/* Its own card, per the handoff — a mail chip, the label, then the address,
           rather than a block tucked under the roster. */}
@@ -2496,9 +2418,9 @@ export function LeagueDetail({
         <ThemedText type="small" themeColor="textSecondary">Only organizers can share the invite link. Ask one if someone would like to join.</ThemedText>
       ) : null}
 
-      {canRun ? <SeasonDuesCard leagueId={league.id} onOpen={onOpenDues} /> : null}
+      {canRun && !settingUp ? <SeasonDuesCard leagueId={league.id} settings={dues.settings} onOpen={onOpenDues} /> : null}
 
-      {canRun ? (
+      {canRun && !settingUp ? (
         <>
           <PageSection title="Player reminders" subtitle="Emails to players, not to you" />
           <AutomaticReminders key={league.id} leagueId={league.id} />
@@ -2510,106 +2432,9 @@ export function LeagueDetail({
           almost always what "I'm done with this league" actually means. */}
       {isOrganizer ? (
         <>
-          <PageSection title="Close the league" subtitle="When you are done with it" />
-          <ThemedView type="background" style={[styles.card, { borderColor: theme.rule }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  backgroundColor: designColors.yellow,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}>
-                <KitIcon name="archive" size={17} color={designColors.ink} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <ThemedText type="smallBold">
-                  {isArchived ? 'Unarchive league' : 'Archive league'}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {isArchived
-                    ? 'Bring the league back and it is listed and joinable again exactly as it was.'
-                    : 'Keeps every season, table and score, and stops new people joining. You can undo it.'}
-                </ThemedText>
-              </View>
-            </View>
-
-            <Button
-              variant="soft"
-              size="md"
-              label={
-                busy === 'archive' ? 'Saving…' : isArchived ? 'Unarchive league' : 'Archive league'
-              }
-              busy={busy === 'archive'}
-              onPress={toggleArchive}
-            />
-
-            {/* Deleting, when there is nothing played to lose. Two steps, and the
-                second one counts what goes rather than warning in the abstract. */}
-            <View style={{ borderTopWidth: 1, borderTopColor: designColors.divider, paddingTop: 14, gap: 10 }}>
-              {canDelete ? (
-                isConfirmingDelete ? (
-                  <>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      This erases the league for all {members.length}{' '}
-                      {members.length === 1 ? 'member' : 'members'}
-                      {footprint && footprint.seasons > 0
-                        ? `, along with ${footprint.seasons} ${
-                            footprint.seasons === 1 ? 'season' : 'seasons'
-                          }`
-                        : ''}
-                      {footprint && footprint.tables > 0
-                        ? ` and ${footprint.tables} drawn ${
-                            footprint.tables === 1 ? 'table' : 'tables'
-                          }`
-                        : ''}
-                      . It cannot be undone. Matches somebody tagged with this league
-                      stay, as pick-up games.
-                    </ThemedText>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Button
-                        variant="soft"
-                        size="md"
-                        label="Keep it"
-                        onPress={() => setIsConfirmingDelete(false)}
-                        style={{ flex: 1 }}
-                      />
-                      <Button
-                        variant="danger"
-                        size="md"
-                        label={busy === 'delete' ? 'Deleting…' : 'Yes, delete'}
-                        busy={busy === 'delete'}
-                        onPress={remove}
-                        style={{ flex: 1 }}
-                      />
-                    </View>
-                  </>
-                ) : (
-                  <Button
-                    variant="danger"
-                    label="Delete league"
-                    onPress={() => setIsConfirmingDelete(true)}
-                  />
-                )
-              ) : (
-                // Not offered rather than offered-and-refused, and it says why.
-                // Deleting here would cascade through the sessions and take the
-                // recorded scores with them — see deleteLeague.
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                  <KitIcon name="lock" size={14} color={designColors.inkMuted} strokeWidth={2.2} />
-                  <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
-                    {footprint === null
-                      ? 'Checking what this league holds…'
-                      : `Deleting is off: ${footprint.played} ${
-                          footprint.played === 1 ? 'table has' : 'tables have'
-                        } been played, and its scores are part of everyone's standings.`}
-                  </ThemedText>
-                </View>
-              )}
-            </View>
-          </ThemedView>
+          <PageSection title="Close the league" subtitle="When you’re done with it" />
+          <CloseLeague archived={isArchived} busy={busy} members={members.length} footprint={footprint}
+            paidByCard={dues.people.some(person => person.status === 'paid_card')} onArchive={toggleArchive} onDelete={remove} />
         </>
       ) : null}
 
@@ -2768,9 +2593,6 @@ const styles = StyleSheet.create({
   noticeBody: {
     flex: 1,
     gap: Spacing.one,
-  },
-  emailMembers: {
-    marginTop: Spacing.two,
   },
   /** Ruled off from the roster above it: it is about one member, not all of them. */
   contactBlock: {
@@ -2969,9 +2791,6 @@ const styles = StyleSheet.create({
   toggleText: {
     flex: 1,
     gap: Spacing.half,
-  },
-  field: {
-    gap: Spacing.one,
   },
   primaryButton: {
     paddingVertical: Spacing.two,

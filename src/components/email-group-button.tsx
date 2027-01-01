@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
+import { TextLink } from '@/components/kit/controls';
 import { ThemedText } from '@/components/themed-text';
 import { colors, radius } from '@/constants/design';
 import { Spacing } from '@/constants/theme';
@@ -21,6 +22,7 @@ import { fetchMyEmail, openGroupEmail, type Recipient } from '@/lib/contact';
  */
 export function EmailGroupButton({
   label,
+  link = false,
   gather,
   emptyMessage = 'Nobody else has joined yet.',
   subject,
@@ -28,6 +30,8 @@ export function EmailGroupButton({
 }: {
   /** "Email players", "Email members". */
   label: string;
+  /** A plain text link rather than a full-width button. */
+  link?: boolean;
   emptyMessage?: string;
   /** Fetches the recipients. Returns an empty list when the caller is not entitled. */
   gather: () => Promise<Recipient[]>;
@@ -70,7 +74,9 @@ export function EmailGroupButton({
 
   return (
     <View style={styles.wrap}>
-      <Pressable
+      {link ? (
+        <TextLink label={busy ? 'Opening…' : label} onPress={() => { if (!busy) void send(); }} style={{ alignSelf: 'flex-start' }} />
+      ) : <Pressable
         onPress={send}
         disabled={busy}
         accessibilityRole="button"
@@ -84,7 +90,7 @@ export function EmailGroupButton({
         <ThemedText type="smallBold" style={{ color: colors.ink }}>
           {busy ? 'Opening…' : label}
         </ThemedText>
-      </Pressable>
+      </Pressable>}
 
       {note ? (
         <ThemedText type="small" themeColor="textSecondary">

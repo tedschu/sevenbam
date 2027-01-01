@@ -1,17 +1,18 @@
 import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { Avatar } from '@/components/avatar';
 import { DuesActions, duesDetail, duesStates } from '@/components/dues-actions';
 import { Button, GradientButton, Pill, TextLink, Toggle } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
 import { Icon } from '@/components/kit/icons';
-import { InsetWell } from '@/components/kit/layout';
-import { Sheet, SheetHeader } from '@/components/kit/sheet';
+import { Avatar, CardRow, InsetWell } from '@/components/kit/layout';
+import { initialsOf } from '@/components/match-card';
+import { Sheet } from '@/components/kit/sheet';
 import { colors, radius, text } from '@/constants/design';
 import type { SeasonDues } from '@/hooks/use-season-dues';
+import { dollars } from '@/lib/dues-math';
 import type { LeagueMember, MembershipChange, Season } from '@/lib/leagues';
-import { countPeople, inFilter, type MemberFilter, memberRows, nameOf, roleOf } from '@/lib/member-rows';
+import { countPeople, inFilter, type MemberFilter, firstName, memberRows, nameOf, roleOf } from '@/lib/member-rows';
 import { type DuesPerson, recordDues } from '@/lib/season-dues-api';
 import type { SharedPlan, SharedRegistration } from '@/lib/shared-registration-api';
 
@@ -44,6 +45,22 @@ type Props = {
   onShare: (first: string, second: string) => Promise<boolean>;
   onEndShare: (pair: SharedRegistration) => Promise<boolean>;
 };
+
+const face = (member: LeagueMember | undefined, id: string) =>
+  ({ id, initials: initialsOf(member?.profile?.name), photoUrl: member?.profile?.avatar_url });
+
+function Header({ title, detail, avatar, onClose }: { title: string; detail?: string; avatar?: ReactNode; onClose: () => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      {avatar}
+      <View style={{ flex: 1 }}>
+        <Text accessibilityRole="header" style={[text.sectionTitle, { fontSize: 22, lineHeight: 28, color: colors.ink }]}>{title}</Text>
+        {detail ? <Text style={muted}>{detail}</Text> : null}
+      </View>
+      <TextLink label="Done" onPress={onClose} />
+    </View>
+  );
+}
 
 function Choice({ label, detail, selected, disabled, onPress }: {
   label: string; detail: string; selected: boolean; disabled: boolean; onPress: () => void;
@@ -120,7 +137,7 @@ export function MemberList(props: Props) {
               <View style={{ flexDirection: 'row' }}>
                 {row.ids.map((id, i) => (
                   <View key={id} style={{ marginLeft: i ? -10 : 0 }}>
-                    <Avatar person={members.find((item) => item.profile_id === id)?.profile ?? { name: null }} size={40} ring={colors.white} />
+                    <Avatar player={face(members.find((item) => item.profile_id === id), id)} size={40} />
                   </View>
                 ))}
               </View>
@@ -139,7 +156,7 @@ export function MemberList(props: Props) {
         })}
       </View>
       {shown.length < matching.length ? (
-        <Button label={`Show all ${members.length} players`} onPress={() => setAll(true)} />
+        <Button variant="plain" label={`Show all ${members.length} players`} onPress={() => setAll(true)} />
       ) : null}
 
       <Sheet visible={!!(pair || member)} onClose={close}>
@@ -158,11 +175,11 @@ function PairSheet({ pair, members, plans, upcoming, people, busy, season, onEnd
   const turn = (id: string) => {
     const next = upcoming.find((meetup) => plans.some((plan) => plan.registration_id === pair.id && plan.session_id === meetup.id
       && (plan.primary === id || plan.extra === 'approved')));
-    return next ? `Next turn: ${next.when}` : 'No turn scheduled';
+    return next ? `Playing ${next.when}` : 'No turn scheduled';
   };
   return (
     <View style={{ gap: 14 }}>
-      <SheetHeader title={both.map(nameOf).join(' & ')} eyebrow={<Text style={muted}>Regular, shared membership</Text>} onClose={close} />
+      <Header title={both.map(nameOf).join(' & ')} detail="Regular, shared membership" onClose={close} />
       <Text style={muted}>They take turns in one seat and share one spot in the standings.{people.length ? ' Each pays their own fee.' : ''}</Text>
       {both.map((person) => {
         if (!person) return null;
@@ -170,14 +187,14 @@ function PairSheet({ pair, members, plans, upcoming, people, busy, season, onEnd
         return (
           <View key={person.profile_id} style={line}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Avatar person={person.profile ?? { name: null }} size={42} ring={colors.white} />
+              <Avatar player={face(person, person.profile_id)} size={42} />
               <View style={{ flex: 1 }}>
                 <Text style={strong}>{nameOf(person)}</Text>
                 <Text style={muted}>{turn(person.profile_id)}</Text>
               </View>
               {owed && owed.status !== 'no_fee' ? <View><Pill {...duesStates[owed.status]} /></View> : null}
             </View>
-            <TextLink label={`Open ${nameOf(person)}’s details`} onPress={() => show([person.profile_id])} style={{ alignSelf: 'flex-start' }} />
+            <TextLink label={`Open ${firstName(person)}’s details`} onPress={() => show([person.profile_id])} style={{ alignSelf: 'flex-start' }} />
           </View>
         );
       })}
@@ -186,7 +203,11 @@ function PairSheet({ pair, members, plans, upcoming, people, busy, season, onEnd
           <Confirm title="End this shared membership?" busy={busy} action="End shared membership" cancel="Keep it"
             body="Both stay in the league as regulars and attend individually. Past shared scores and existing seats stay in place."
             onConfirm={async () => { if (await onEndShare(pair)) close(); }} onCancel={() => setEnding(false)} />
-        ) : <TextLink label="End shared membership" color={colors.danger} onPress={() => setEnding(true)} style={{ alignSelf: 'flex-start' }} />}
+        ) : (
+          <CardRow title="End shared membership" detail="Both stay in the league as regulars">
+            <TextLink label="End" onPress={() => setEnding(true)} />
+          </CardRow>
+        )}
       </View> : null}
     </View>
   );
@@ -201,6 +222,7 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
 
   const id = member.profile_id;
   const name = nameOf(member);
+  const first = firstName(member);
   const organizes = member.role === 'organizer';
   const pair = pairs.find((item) => item.first_player === id || item.second_player === id);
   const other = pair && members.find((item) => item.profile_id === (pair.first_player === id ? pair.second_player : pair.first_player));
@@ -222,10 +244,10 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
 
   return (
     <View style={{ gap: 14 }}>
-      <SheetHeader title={name} eyebrow={<Text style={muted}>{roleOf(member)}</Text>} onClose={close} />
+      <Header title={name} detail={organizes ? roleOf(member) : undefined} avatar={<Avatar player={face(member, id)} size={48} />} onClose={close} />
 
       <View style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={`How ${name} plays`}>
-        <Text style={strong}>How {name} plays</Text>
+        <Text style={strong}>How {first} plays</Text>
         <Choice label="Regular" detail="In the draw for every meetup" selected={member.is_regular} disabled={locked}
           onPress={() => { if (!member.is_regular) void onChangeRole(member, { is_regular: true, is_substitute: false }); }} />
         <Choice label="Substitute" detail="Fills in when a seat opens" selected={!member.is_regular && member.is_substitute} disabled={locked}
@@ -234,27 +256,27 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
           <Choice label="Not playing" detail="Runs the league without a seat" selected={!plays} disabled={locked}
             onPress={() => { if (plays) void onChangeRole(member, { is_regular: false, is_substitute: false }); }} />
         ) : null}
-        <Text style={muted}>Changes count from the next time tables are drawn.{pair ? ` Anything but Regular ends the shared membership with ${nameOf(other)}.` : ''}</Text>
+        {pair ? <Text style={muted}>Anything but Regular ends the shared membership with {nameOf(other)}.</Text> : null}
       </View>
       {member.is_regular && !pair ? (
-        <Toggle label="Offer open seats too" description={`For meetups ${name} first said no to`} value={member.is_substitute} disabled={locked}
+        <Toggle label="Offer open seats too" description={`For meetups ${first} first said no to`} value={member.is_substitute} disabled={locked}
           onValueChange={(is_substitute) => void onChangeRole(member, { is_substitute })} />
       ) : null}
 
       {pair ? (
         <View style={line}>
-          <Text style={strong}>Shares a membership with {nameOf(other)}</Text>
-          <TextLink label="Open shared membership" onPress={() => show([pair.first_player, pair.second_player])} style={{ alignSelf: 'flex-start' }} />
+          <CardRow title="Shared membership" detail={`Takes turns with ${nameOf(other)}`}>
+            <TextLink label="Open" onPress={() => show([pair.first_player, pair.second_player])} />
+          </CardRow>
         </View>
       ) : canShare && member.is_regular && season?.status === 'active' ? (
         <View style={line}>
-          <Text style={strong}>Shared membership</Text>
-          <Text style={muted}>Two regulars take turns in one seat and share one spot in the standings. When both play, their scores are averaged.</Text>
-          {!choosing ? (
-            free.length ? <TextLink label="Choose a partner" onPress={() => setChoosing(true)} style={{ alignSelf: 'flex-start' }} />
-              : <Text style={muted}>There is no other regular free to share with.</Text>
-          ) : (
+          <CardRow title="Shared membership" detail={free.length ? 'Take turns with another regular' : 'There is no other regular free to share with'}>
+            {free.length && !choosing ? <TextLink label="Choose partner" onPress={() => setChoosing(true)} /> : null}
+          </CardRow>
+          {choosing ? (
             <>
+              <Text style={muted}>They share one spot in the standings. When both play, their scores are averaged.</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {free.map((item) => <FilterChip key={item.profile_id} label={nameOf(item)} selected={partner === item.profile_id}
                   onPress={() => { if (!locked) setPartner(item.profile_id); }} />)}
@@ -263,36 +285,37 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
                 onPress={async () => { if (partner && await onShare(id, partner)) close(); }} />
               <Button label="Cancel" variant="plain" disabled={locked} onPress={() => { setChoosing(false); setPartner(null); }} />
             </>
-          )}
+          ) : null}
         </View>
       ) : null}
 
       {owed ? (
         <View style={line}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={strong}>{season?.name} dues</Text>
-              <Text style={muted}>{duesDetail(owed)}</Text>
-            </View>
+          <CardRow title={`${season?.name} dues${owed.amount_cents && owed.status !== 'waived' ? `, ${dollars(owed.amount_cents)}` : ''}`}
+            detail={owed.status === 'unpaid' ? 'Can’t play until this is settled' : duesDetail(owed)}>
             <View><Pill {...duesStates[owed.status]} /></View>
-          </View>
+          </CardRow>
           {problem ? <Text accessibilityRole="alert" style={danger}>{problem}</Text> : null}
           <DuesActions person={owed} busy={saving} act={(action) => void act(action)} />
         </View>
       ) : null}
 
       <View style={line}>
-        {onlyOrganizer ? (
-          <Text style={muted}>{id === userId ? 'You are' : `${name} is`} the only organizer. Make someone else an organizer first to step down.</Text>
-        ) : !organizes || plays ? (
-          <TextLink label={!organizes ? 'Make organizer' : id === userId ? 'Step down as organizer' : 'Make member'} style={{ alignSelf: 'flex-start' }}
-            onPress={() => { if (!locked) void onChangeRole(member, { role: organizes ? 'member' : 'organizer' }); }} />
-        ) : <Text style={muted}>Choose Regular or Substitute first to stop being an organizer.</Text>}
-        {organizes || id === userId ? null : removing ? (
+        {removing ? (
           <Confirm title={`Remove ${name}?`} busy={busy} action="Confirm removal" cancel="Keep member"
             body="Their upcoming seats will be released and tablemates notified. Any shared partner will become a regular player. Past matches and scores stay in history. They can rejoin with a valid invitation or through a public league listing."
             onConfirm={async () => { if (await onRemove(member)) close(); }} onCancel={() => setRemoving(false)} />
-        ) : <TextLink label="Remove from league" color={colors.danger} onPress={() => setRemoving(true)} style={{ alignSelf: 'flex-start' }} />}
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
+            {onlyOrganizer ? (
+              <Text style={muted}>{id === userId ? 'You are' : `${name} is`} the only organizer. Make someone else an organizer first to step down.</Text>
+            ) : !organizes || plays ? (
+              <TextLink label={!organizes ? 'Make organizer' : id === userId ? 'Step down as organizer' : 'Make member'}
+                onPress={() => { if (!locked) void onChangeRole(member, { role: organizes ? 'member' : 'organizer' }); }} />
+            ) : <Text style={muted}>Choose Regular or Substitute first to stop being an organizer.</Text>}
+            {organizes || id === userId ? null : <TextLink label="Remove from league" color={colors.danger} onPress={() => setRemoving(true)} />}
+          </View>
+        )}
       </View>
     </View>
   );
