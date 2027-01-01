@@ -136,7 +136,7 @@ export function MemberList(props: Props) {
       <View>
         {shown.map((row, index) => {
           const content: ReactNode = (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8,
+            <View style={{ flexDirection: 'row', alignItems: contact && row.key === contactKey ? 'flex-start' : 'center', gap: 12, minHeight: 60, paddingVertical: 8,
               borderTopWidth: index ? 1 : 0, borderTopColor: colors.divider }}>
               <View style={{ flexDirection: 'row' }}>
                 {row.ids.map((id, i) => (
