@@ -1,5 +1,7 @@
 import { Linking, Platform } from 'react-native';
 
+import { openEmail } from './email-app';
+import { emailUrl } from './email-links';
 import { supabase } from './supabase';
 
 /**
@@ -42,6 +44,11 @@ export async function fetchLeagueOrganizerContact(leagueId: string): Promise<Con
  * that disappears. Native has a real handler for both schemes.
  */
 export async function openContact(scheme: 'mailto' | 'tel', value: string) {
+  if (scheme === 'mailto') {
+    await openEmail({ to: value.trim() });
+    return;
+  }
+
   const url = `${scheme}:${value.trim()}`;
 
   if (Platform.OS === 'web') {
@@ -61,21 +68,9 @@ export type SupportMessage = { to: string; subject: string; body: string };
  * is right for writing to a host: you know what you want to say. A report is the
  * other way round — the member knows something is wrong and not what we need in
  * order to act on it, so the body asks for it.
- *
- * Encoded by hand rather than through `URLSearchParams` as `openGroupEmail` does.
- * That spells a space `+`, which is correct for a form body and wrong here: several
- * mail clients print it literally, and a subject line arriving as
- * "Reporting+something" reads as a bug in the app that sent it.
  */
-export async function openSupportEmail({ to, subject, body }: SupportMessage) {
-  const url = `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-  if (Platform.OS === 'web') {
-    window.open(url, '_blank', 'noopener,noreferrer');
-    return;
-  }
-
-  await Linking.openURL(url);
+export async function openSupportEmail(message: SupportMessage) {
+  await openEmail(message);
 }
 
 /** Someone a host or organizer can write to. */
@@ -181,35 +176,27 @@ export type GroupEmail = {
  * clients refuse to open.
  *
  * Returns the number of people left out when the list is too long for a URL, so the
- * caller can say so rather than silently sending to a truncated group.
+ * caller can say so rather than silently sending to a truncated group. Canceled
+ * means they closed the question about which email app to use, so nothing opened.
  */
 export async function openGroupEmail({ self, recipients, subject, body }: GroupEmail) {
   const addresses = recipients
     .map((person) => person.email)
     .filter((email): email is string => Boolean(email));
 
-  if (addresses.length === 0) return { sent: 0, omitted: 0 };
+  if (addresses.length === 0) return { sent: 0, omitted: 0, canceled: false };
 
-  const build = (chosen: string[]) => {
-    const params = new URLSearchParams({ bcc: chosen.join(','), subject, body });
-    return `mailto:${self ?? ''}?${params.toString()}`;
-  };
+  const draft = (chosen: string[]) => ({ to: self ?? undefined, bcc: chosen, subject, body });
 
   // Drop from the end until it fits. A league of two hundred cannot go in one
   // URL, and a message that quietly reached the first eighty would be worse than
   // one that says who it missed.
   let chosen = addresses;
-  while (chosen.length > 1 && build(chosen).length > MaxUrlLength) {
+  while (chosen.length > 1 && emailUrl('device', draft(chosen)).length > MaxUrlLength) {
     chosen = chosen.slice(0, -1);
   }
 
-  const url = build(chosen);
+  if (!(await openEmail(draft(chosen)))) return { sent: 0, omitted: 0, canceled: true };
 
-  if (Platform.OS === 'web') {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  } else {
-    await Linking.openURL(url);
-  }
-
-  return { sent: chosen.length, omitted: addresses.length - chosen.length };
+  return { sent: chosen.length, omitted: addresses.length - chosen.length, canceled: false };
 }

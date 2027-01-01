@@ -15,6 +15,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { PoolUpdatesProvider } from '@/components/pool-updates';
 import AppTabs from '@/components/app-tabs';
 import { LeagueInviteSheet } from '@/components/league-invite-sheet';
+import { EmailAppSheet } from '@/components/email-app-sheet';
 import { HomeScreenSheet } from '@/components/home-screen-sheet';
 import { SetPasswordScreen } from '@/components/set-password-screen';
 import {
@@ -166,6 +167,7 @@ function AuthenticatedLayout() {
         recovering ? <SetPasswordScreen onDone={() => setRecovering(false)} /> : (
           <PoolUpdatesProvider key={session.user.id}>
             <AppTabs />
+            <EmailAppSheet />
             {inviteReady && <LeagueInviteSheet key={session.user.id} userId={session.user.id}
               landingToken={landingInvite} clearLandingToken={() => { setLandingInvite(null); clearInviteParam(); }} />}
           </PoolUpdatesProvider>
