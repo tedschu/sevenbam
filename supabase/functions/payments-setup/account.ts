@@ -23,6 +23,9 @@ export function accountRequest(email: string | undefined, include: string[]) {
     defaults: {
       currency: 'usd',
       profile: {
+        // Stripe asks for both, and most leagues have neither.
+        business_url: 'https://sevenbam.com',
+        doing_business_as: 'Seven Bam League Dues',
         product_description: 'Season dues for a recreational mahjong league. Each player pays a set fee per season toward running the league, such as the venue and supplies.',
       },
       responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' },
