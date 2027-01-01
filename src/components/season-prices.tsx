@@ -6,6 +6,7 @@ import { Button, GradientButton, Pill, TextLink } from '@/components/kit/control
 import { FilterChip } from '@/components/kit/filters';
 import { Card, SectionHeader } from '@/components/kit/layout';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
+import { SetupStep } from '@/components/setup-step';
 import { colors, radius, text } from '@/constants/design';
 import { dayOf, dollars, endOfDay, feeEstimate, parsePrice } from '@/lib/dues-math';
 import { fetchSeasons } from '@/lib/leagues';
@@ -74,6 +75,7 @@ function PriceForm({ season, settings, ready, onSaved }: {
   }
   return (
     <Card gap={14}>
+      {!ready ? <Text style={muted}>Stripe needs attention, so prices can’t be changed right now. Finish the Stripe steps above first.</Text> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <Field label="Regular" value={regular} onChange={edit(setRegular)} placeholder="$100" />
         <Field label="Early bird" value={early} onChange={edit(setEarly)} placeholder="$85" />
@@ -87,8 +89,7 @@ function PriceForm({ season, settings, ready, onSaved }: {
         For a {dollars(example)} card payment, Seven Bam takes {dollars(estimate.sevenBam)} and Stripe about {dollars(estimate.stripe)}. You keep about {dollars(estimate.keep)}.
       </Text> : null}
       {error ? <Text accessibilityRole="alert" style={[text.body, { color: colors.danger }]}>{error}</Text> : null}
-      {ready ? <GradientButton label={settings.is_on ? 'Save prices' : 'Turn on dues'} busy={busy} onPress={save} />
-        : <Text style={muted}>Prices can be set once Stripe is ready.</Text>}
+      {ready ? <GradientButton label={settings.is_on ? 'Save prices' : 'Turn on dues'} busy={busy} onPress={save} /> : null}
       {settings.is_on ? <TextLink label="Turn off dues for this season" onPress={() => void run(() => turnOffSeasonDues(season))} /> : null}
     </Card>
   );
@@ -138,9 +139,16 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
   const owing = shown?.people.filter((person) => person.status !== 'no_fee') ?? [];
   const settled = owing.filter((person) => person.status !== 'unpaid').length;
 
+  // Prices cannot be saved until Stripe is ready, so show a locked step and no form.
+  const on = shown?.settings?.is_on;
+  if (!ready && !on && !shown?.settings?.has_started) {
+    return <SetupStep number={2} title="Set your prices" state="next" detail="This opens once step 1 is finished and Stripe is ready." />;
+  }
+
   return (
     <>
-      <SectionHeader title="Season prices" />
+      {on ? <SectionHeader title="Season prices" />
+        : <SetupStep number={2} title="Set your prices" state="now" detail="Choose what players pay, then tap Turn on dues." />}
       {error ? <Text accessibilityRole="alert" style={[text.body, { color: colors.danger }]}>{error}</Text> : null}
       {error ? <Button label="Try again" onPress={refresh} /> : null}
       {seasons?.length === 0 ? <Card><Text style={muted}>Create a season in your league first, then set its prices here.</Text></Card> : null}
