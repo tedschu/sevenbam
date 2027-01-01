@@ -12,6 +12,10 @@ export function parsePrice(input: string): number | null | undefined {
   return cents >= MinCents && cents <= MaxCents ? cents : undefined;
 }
 
+/** Substitutes can play free: 0 is stored the same way as blank, which charges them nothing. */
+export const parseSubstitutePrice = (input: string) =>
+  /^\$?0+(\.0{1,2})?$/.test(input.trim()) ? null : parsePrice(input);
+
 /** An estimate for the organizer. Stripe's rate varies a little by card. */
 export function feeEstimate(cents: number) {
   const sevenBam = Math.round(cents * 0.05);
@@ -42,8 +46,9 @@ type Prices = {
 /** "Regular $100, substitute $25", and the early bird line when there is one. */
 export function priceLines(prices: Prices | undefined): { title: string; detail?: string } {
   if (!prices?.is_on) return { title: 'No prices yet', detail: 'Set what players pay for this season' };
-  const parts = ([['regular', prices.regular_cents], ['shared', prices.shared_cents], ['substitute', prices.substitute_cents]] as const)
+  const parts = ([['regular', prices.regular_cents], ['shared', prices.shared_cents]] as const)
     .filter(([, cents]) => cents !== null).map(([kind, cents]) => `${kind} ${dollars(cents!)}`);
+  parts.push(prices.substitute_cents === null ? 'substitutes free' : `substitute ${dollars(prices.substitute_cents)}`);
   const title = parts.join(', ');
   return {
     title: title.charAt(0).toUpperCase() + title.slice(1),

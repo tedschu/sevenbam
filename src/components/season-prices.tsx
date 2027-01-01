@@ -9,7 +9,7 @@ import { Card, SectionHeader } from '@/components/kit/layout';
 import { Sheet, SheetHeader } from '@/components/kit/sheet';
 import { SetupStep } from '@/components/setup-step';
 import { colors, radius, text } from '@/constants/design';
-import { dayOf, dollars, endOfDay, feeEstimate, parsePrice } from '@/lib/dues-math';
+import { dayOf, dollars, endOfDay, feeEstimate, parsePrice, parseSubstitutePrice } from '@/lib/dues-math';
 import { fetchSeasons } from '@/lib/leagues';
 import { type DuesPerson, type DuesSettings, fetchSeasonDues, recordDues, saveSeasonDues, turnOffSeasonDues } from '@/lib/season-dues-api';
 
@@ -41,14 +41,14 @@ function PriceForm({ season, settings, ready, onSaved }: {
   const [early, setEarly] = useState(start(settings.early_bird_cents));
   const [until, setUntil] = useState(settings.early_bird_until ? dayOf(settings.early_bird_until) : '');
   const [shared, setShared] = useState(start(settings.shared_cents));
-  const [sub, setSub] = useState(start(settings.substitute_cents));
+  const [sub, setSub] = useState(settings.is_on && settings.substitute_cents === null ? '0' : start(settings.substitute_cents));
   const [covers, setCovers] = useState(settings.covers ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const edit = (set: (next: string) => void) => (next: string) => { setError(null); set(next); };
   const regularCents = parsePrice(regular);
-  const example = regularCents ?? parsePrice(shared) ?? parsePrice(sub);
+  const example = regularCents ?? parsePrice(shared) ?? parseSubstitutePrice(sub);
   const estimate = example ? feeEstimate(example) : null;
 
   const run = async (work: () => Promise<void>) => {
@@ -60,9 +60,10 @@ function PriceForm({ season, settings, ready, onSaved }: {
   };
 
   const save = () => {
-    const [r, e, s, b] = [regular, early, shared, sub].map(parsePrice);
-    if (r === undefined || e === undefined || s === undefined || b === undefined) return setError('Prices must be between $5 and $500.');
-    if (r === null && s === null && b === null) return setError('Set at least one price.');
+    const [r, e, s] = [regular, early, shared].map(parsePrice);
+    const b = parseSubstitutePrice(sub);
+    if (r === undefined || e === undefined || s === undefined || b === undefined) return setError('Prices must be between $5 and $500. Substitutes can also be $0.');
+    if (r === null && s === null && b === null) return setError('Set at least one price above $0.');
     if (e !== null && (r === null || e >= r)) return setError('The early bird price must be lower than the regular price.');
     const ends = e === null ? null : endOfDay(until);
     if (e !== null && !ends) return setError('Choose the last early bird day.');
@@ -90,7 +91,7 @@ function PriceForm({ season, settings, ready, onSaved }: {
         ) : null}
         <Field label="What it covers" value={covers} onChange={edit(setCovers)} placeholder="Venue and supplies" numeric={false} />
       </View>
-      <Text style={small}>Leave a price blank if you don’t offer it.</Text>
+      <Text style={small}>Leave a price blank if you don’t offer it. Enter 0 to let substitutes play free.</Text>
       {estimate && example ? <Text style={small}>
         For a {dollars(example)} card payment, Seven Bam takes {dollars(estimate.sevenBam)} and Stripe about {dollars(estimate.stripe)}. You keep about {dollars(estimate.keep)}.
       </Text> : null}
