@@ -20,6 +20,8 @@ test('a new account answers the business questions and needs no password', () =>
   assert.equal(sent.dashboard, 'express');
   assert.equal(sent.identity.entity_type, 'individual');
   assert.match(sent.defaults.profile.product_description, /mahjong league/);
+  assert.equal(sent.defaults.profile.business_url, 'https://sevenbam.com');
+  assert.equal(sent.defaults.profile.doing_business_as, 'Seven Bam League Dues');
   // Seven Bam must never become responsible for an organizer's losses or Stripe's fees.
   assert.deepEqual(sent.defaults.responsibilities, { fees_collector: 'stripe', losses_collector: 'stripe' });
   assert.deepEqual(dashboardLinkRequest('acct_1', 'https://example.com/back').use_case,
