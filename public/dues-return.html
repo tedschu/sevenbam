@@ -11,7 +11,13 @@ a { color: #17786c; font-weight: 600; }
 </head>
 <body>
 <p>You can go back to Seven Bam now.</p>
-<p><a href="mahjong://leagues">Open Seven Bam</a></p>
-<script>window.location.replace('mahjong://leagues');</script>
+<p><a id="open" href="mahjong://leagues">Open Seven Bam</a></p>
+<script>
+// Only a season id is passed on, so nothing else in the address reaches the app.
+var paid = new URLSearchParams(window.location.search).get('paid') || '';
+var link = 'mahjong://leagues' + (/^[0-9a-f-]{36}$/i.test(paid) ? '?paid=' + paid : '');
+document.getElementById('open').href = link;
+window.location.replace(link);
+</script>
 </body>
 </html>

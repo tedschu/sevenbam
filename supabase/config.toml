@@ -452,3 +452,18 @@ enabled = true
 verify_jwt = true
 import_map = "./functions/payments-setup/deno.json"
 entrypoint = "./functions/payments-setup/index.ts"
+
+[functions.dues-checkout]
+enabled = true
+# Signed-in players only. The database decides who owes what.
+verify_jwt = true
+import_map = "./functions/dues-checkout/deno.json"
+entrypoint = "./functions/dues-checkout/index.ts"
+
+[functions.stripe-webhook]
+enabled = true
+# No JWT. The caller is Stripe, which signs each message instead. The handler
+# checks that signature before it reads anything.
+verify_jwt = false
+import_map = "./functions/stripe-webhook/deno.json"
+entrypoint = "./functions/stripe-webhook/index.ts"

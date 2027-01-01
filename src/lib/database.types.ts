@@ -926,7 +926,15 @@ export type Database = {
       }
       season_dues_roster: {
         Args: { p_season: string }
-        Returns: { profile_id: string; name: string | null; kind: string | null; amount_cents: number | null; status: string }[]
+        Returns: { profile_id: string; name: string | null; kind: string | null; amount_cents: number | null; status: string; paid_twice: boolean }[]
+      }
+      season_unpaid_players: {
+        Args: { p_season: string }
+        Returns: { session_id: string; profile_id: string; name: string | null; would_play: boolean }[]
+      }
+      my_season_dues: {
+        Args: { p_league: string }
+        Returns: { season_id: string; season_name: string; kind: string; amount_cents: number; regular_cents: number | null; early_bird_until: string | null; covers: string; status: string; payee_name: string | null; can_pay: boolean }[]
       }
       set_season_dues: {
         Args: { p_season: string; p_regular: number | null; p_early_bird: number | null; p_early_bird_until: string | null; p_shared: number | null; p_substitute: number | null; p_covers: string }

@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 
 import { PoolInbox, usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { LeagueDetail } from '@/components/league-detail';
+import { PayDuesScreen } from '@/components/pay-dues';
 import { SeasonDuesScreen } from '@/components/season-dues';
 import { initialsOf } from '@/components/match-card';
 import { LeagueRowCard } from '@/components/kit/cards';
@@ -201,12 +202,14 @@ export default function LeaguesScreen() {
   const { updates, refresh } = usePoolUpdates();
   const [poolTarget, setPoolTarget] = useState<PoolUpdate | null>(null);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
-  const { editLeague, editMeetup, poolSession, joinedLeague, dues } = useLocalSearchParams<{
+  const { editLeague, editMeetup, poolSession, joinedLeague, dues, payDues, paid } = useLocalSearchParams<{
     editLeague?: string;
     editMeetup?: string;
     poolSession?: string;
     joinedLeague?: string;
     dues?: string;
+    payDues?: string;
+    paid?: string;
   }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
@@ -218,6 +221,7 @@ export default function LeaguesScreen() {
   const [openLeagueId, setOpenLeagueId] = useState<string | null>(null);
   const [requestedMeetup, setRequestedMeetup] = useState<string | null>(null);
   const [showDues, setShowDues] = useState(false);
+  const [paying, setPaying] = useState<{ paidSeason: string | null } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -308,9 +312,21 @@ export default function LeaguesScreen() {
     setPoolTarget(null);
     setRequestedMeetup(null);
     setOpenLeagueId(dues);
+    setPaying(null);
     setShowDues(true);
     router.setParams({ dues: '' });
   }, [dues]));
+
+  // And a player back here after its payment page, whether they paid or not.
+  useFocusEffect(useCallback(() => {
+    if (!payDues || typeof payDues !== 'string') return;
+    setPoolTarget(null);
+    setRequestedMeetup(null);
+    setShowDues(false);
+    setOpenLeagueId(payDues);
+    setPaying({ paidSeason: typeof paid === 'string' && paid ? paid : null });
+    router.setParams({ payDues: '', paid: '' });
+  }, [payDues, paid]));
 
   const handleMeetupRequest = useCallback(() => setRequestedMeetup(null), []);
 
@@ -345,6 +361,11 @@ export default function LeaguesScreen() {
   const live = leagues.filter((league) => league.archived_at === null);
   const archived = leagues.filter((league) => league.archived_at !== null);
 
+  if (openLeague && userId && paying) {
+    return <PayDuesScreen key={openLeague.id} league={openLeague} paidSeason={paying.paidSeason}
+      onBack={() => setPaying(null)} />;
+  }
+
   if (openLeague && userId && showDues) {
     return <SeasonDuesScreen key={openLeague.id} league={openLeague} onBack={() => setShowDues(false)} />;
   }
@@ -370,6 +391,7 @@ export default function LeaguesScreen() {
           onBack={back}
           onChanged={load}
           onOpenDues={() => setShowDues(true)}
+          onPayDues={() => setPaying({ paidSeason: null })}
         />
       </>
     );

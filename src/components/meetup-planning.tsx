@@ -54,9 +54,9 @@ export function OrganizerGuide() {
   </View>;
 }
 
-export function AttendanceChoice({ mine, choose }: { mine: Availability | null; choose: (value: Availability) => void }) {
+export function AttendanceChoice({ mine, owes = false, choose }: { mine: Availability | null; owes?: boolean; choose: (value: Availability) => void }) {
   return <View style={{ width: '100%', gap: 8 }}>
-    {mine === null && <Text style={[text.meta, { color: colors.inkMuted }]}>You’re in the draw by default. Please confirm or decline.</Text>}
+    {mine === null && <Text style={[text.meta, { color: colors.inkMuted }]}>{owes ? 'Please say whether you can make it.' : 'You’re in the draw by default. Please confirm or decline.'}</Text>}
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       <FilterChip label={mine === 'in' ? 'Going' : 'Confirm going'} selected={mine === 'in'} selectedTone="info" onPress={() => choose('in')} />
       <FilterChip label="Can't make it" selected={mine === 'out'} selectedTone="sub" onPress={() => choose('out')} />

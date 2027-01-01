@@ -95,6 +95,8 @@ export type TableRule = 'balanced' | 'pack' | 'full';
 export type LeagueSession = {
   table_rule: TableRule;
   pool?: import('./substitute-pool').PoolBoard | null;
+  /** Who owes dues, so cannot be drawn or claim a seat. Players only see themselves. */
+  unpaid?: import('./pay-dues').UnpaidPlayer[];
   id: string;
   sequence: number;
   date_time: string;

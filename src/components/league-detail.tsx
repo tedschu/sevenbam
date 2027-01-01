@@ -55,11 +55,13 @@ import {
   text as designText,
 } from '@/constants/design';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
+import { MyDuesCard } from '@/components/pay-dues';
 import { SeasonDuesCard } from '@/components/season-dues';
 import { ScoreEntrySheet } from '@/components/score-entry-sheet';
 import { usePoolUpdates, type PoolUpdate } from '@/components/pool-updates';
 import { DrawOptions } from '@/components/draw-options';
 import { SubstitutePool } from '@/components/substitute-pool';
+import { UnpaidNote } from '@/components/unpaid-note';
 import { TablePlacement } from '@/components/table-placement';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -130,6 +132,7 @@ import {
   SEATS_PER_MATCH,
 } from '@/lib/matches';
 import { loadSeasonSchedule } from '@/lib/season-schedule';
+import { fetchUnpaidPlayers } from '@/lib/pay-dues';
 import { fetchSeasonPool } from '@/lib/substitute-pool';
 import { fetchPlaceDetails } from '@/lib/places';
 import {
@@ -177,12 +180,18 @@ function toTimestamp(date: string, time: string): string | null {
  * invisible as the first.
  */
 async function fetchSeasonMeetups(seasonId: string, userId: string) {
+  // Only the note depends on this. The database keeps unpaid players out either way.
+  const unpaidPlayers = fetchUnpaidPlayers(seasonId).catch(() => []);
   const [sessions, pool, shared] = await loadSeasonSchedule(
     fetchSessions(seasonId),
     fetchSeasonPool(seasonId),
     fetchSharedRegistrations(seasonId),
   );
-  for (const session of sessions) session.pool = pool ? pool[session.id] : null;
+  const unpaid = await unpaidPlayers;
+  for (const session of sessions) {
+    session.pool = pool ? pool[session.id] : null;
+    session.unpaid = unpaid.filter((player) => player.session_id === session.id);
+  }
   // Never fatal: a league screen without its counts is still a league screen,
   // and the meetups themselves have already arrived.
   const attendance = await fetchSessionAttendance(
@@ -206,6 +215,7 @@ export function LeagueDetail({
   requestedMeetup,
   onMeetupRequestHandled,
   onOpenDues,
+  onPayDues,
 }: {
   league: MyLeague;
   userId: string;
@@ -216,6 +226,7 @@ export function LeagueDetail({
   requestedMeetup?: string | null;
   onMeetupRequestHandled?: () => void;
   onOpenDues: () => void;
+  onPayDues: () => void;
 }) {
   const theme = useTheme();
   /**
@@ -1319,6 +1330,7 @@ export function LeagueDetail({
           } : undefined}
           organizer={canRun} manage={() => jumpTo('members')} />}
 
+        {!isViewer && !isArchived ? <MyDuesCard leagueId={league.id} onOpen={onPayDues} /> : null}
         {canRun && <AutomaticReminders key={league.id} leagueId={league.id} />}
         {canRun && activeSeason && currentSchedule ? (
           <OrganizerDashboard
@@ -1805,7 +1817,8 @@ export function LeagueDetail({
           {sessions.map((session, index) => {
             const drawn = session.tables > 0;
             const response = attendance?.[session.id];
-            const expected = response?.expected_tables;
+            const leftOut = session.unpaid?.filter((player) => player.would_play).length ?? 0;
+            const expected = response && leftOut ? Math.ceil((response.going - leftOut) / SEATS_PER_MATCH) : response?.expected_tables;
             const counts = organizerAttendance(response, session.pool, regulars);
             const confirmedSubs = session.pool?.people.filter(p => p.seated_at !== null) ?? [];
             const subSeated = confirmedSubs.some(p => p.id === userId);
@@ -1884,6 +1897,11 @@ export function LeagueDetail({
                 {canRun && !drawn && !canceled && response?.going === 0 && (
                   <ThemedText type="small" themeColor="textSecondary">No players are going yet. Add regular players or wait for a change in attendance before drawing.</ThemedText>
                 )}
+
+                {!isViewer && !isArchived && !canceled && !session.played && !isPast(session) && session.unpaid?.length ? (
+                  <UnpaidNote unpaid={session.unpaid} userId={userId} organizer={canRun}
+                    drawn={drawn} onOpenDues={onOpenDues} onPayDues={onPayDues} />
+                ) : null}
 
                 {drawPrompt === session.id && canRun && !session.played && !canceled && placing !== session.id && (
                   <DrawOptions session={session} going={response?.going}
@@ -2066,6 +2084,7 @@ export function LeagueDetail({
                   <SubstitutePool
                     sessionId={session.id}
                     board={session.pool}
+                    unpaid={session.unpaid}
                     userId={userId}
                     organizer={canRun}
                     drawn={drawn}
@@ -2125,7 +2144,7 @@ export function LeagueDetail({
                     <Button label="Keep my seat" variant="plain" onPress={() => setDropPrompt(null)} />
                   </InsetWell>
                 ) : (
-                  <AttendanceChoice mine={response.mine} choose={status =>
+                  <AttendanceChoice mine={response.mine} owes={!!session.unpaid?.some(p => p.profile_id === userId)} choose={status =>
                     status === 'out' && drawn && response.mine !== 'out'
                       ? setDropPrompt(session.id) : answer(session, status)} />
                 )}
