@@ -9,6 +9,16 @@ import type { StepState } from '@/lib/league-overview';
 const muted = [text.meta, { color: colors.inkMuted }];
 const marks: Record<StepState, string> = { done: colors.mint, now: colors.yellow, next: colors.track };
 
+/** The check mark for something that is finished. */
+export function DoneMark({ label }: { label: string }) {
+  return (
+    <View accessible accessibilityLabel={label}
+      style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name="check" size={18} color={colors.ink} strokeWidth={2.4} />
+    </View>
+  );
+}
+
 /** One numbered step. A finished one is a single line with a check mark. */
 export function SetupStep({ number, title, detail, state, action, children }: {
   number: number; title: string; detail: string; state: StepState;

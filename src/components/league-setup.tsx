@@ -4,7 +4,8 @@ import { Pressable, Text, View } from 'react-native';
 import { AutomaticReminders } from '@/components/automatic-reminders';
 import { TextLink } from '@/components/kit/controls';
 import { Card, CardLine, CardRow, PageSection } from '@/components/kit/layout';
-import { useDuesSetup } from '@/components/season-dues';
+import { stripeLines, useDuesSetup } from '@/components/season-dues';
+import { DoneMark } from '@/components/setup-step';
 import { colors, text } from '@/constants/design';
 
 const muted = [text.meta, { color: colors.inkMuted }];
@@ -18,7 +19,8 @@ export function OptionalSetup({ leagueId, onOpenDues }: { leagueId: string; onOp
       <Card gap={8}>
         {dues ? (
           <>
-            <CardRow title="Season dues" detail="Collect a fee by card before play starts">
+            <CardRow title="Season dues" detail={dues.status === 'not_started' ? 'Collect a fee by card before play starts' : stripeLines[dues.status]}>
+              {dues.status === 'ready' ? <DoneMark label="Stripe is connected" /> : null}
               <TextLink label={dues.status === 'not_started' ? 'Set up' : 'Open'} onPress={onOpenDues} />
             </CardRow>
             <CardLine />
