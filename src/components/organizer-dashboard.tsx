@@ -31,10 +31,9 @@ export function OrganizerDashboard({
     : attendance && attendance.expected_tables * SEATS_PER_MATCH - attendance.going;
   const remaining = scoresDue.reduce((sum, session) => sum + session.unplayed_tables, 0);
   const due = scoresDue[0];
-  // Before a draw, silence counts as going, so say how many have not answered.
+  // Regulars are going unless they say otherwise, so only the exceptions are listed.
   const replies = attendance && [
-    attendance.not_going ? `${attendance.not_going} can’t make it.` : null,
-    attendance.no_answer ? `${attendance.no_answer} ${attendance.no_answer === 1 ? 'hasn’t' : 'haven’t'} replied and ${attendance.no_answer === 1 ? 'counts' : 'count'} as going.` : 'Everyone has replied.',
+    attendance.not_going ? `${attendance.not_going} can’t make it.` : 'Everyone is going.',
     unpaidLine(next?.unpaid?.filter(person => person.would_play).map(person => person.name) ?? []),
   ].filter(Boolean).join(' ');
 

@@ -26,7 +26,7 @@ export function OptionalSetup({ leagueId, onOpenDues }: { leagueId: string; onOp
             <CardLine />
           </>
         ) : null}
-        <CardRow title="Player reminders" detail="Email players who haven’t replied">
+        <CardRow title="Player reminders" detail="Email players before each meetup">
           <TextLink label={reminders ? 'Hide' : 'Set up'} onPress={() => setReminders(!reminders)} />
         </CardRow>
       </Card>

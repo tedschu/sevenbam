@@ -1925,7 +1925,7 @@ export function LeagueDetail({
 
                 {isOrganizer && counts && !canceled && !isPast(session) && (
                   <ThemedText type="small" themeColor="textSecondary">
-                    {counts.confirmed} confirmed · {counts.no_answer} awaiting reply (included)
+                    {counts.going} going · {counts.not_going} can’t make it
                   </ThemedText>
                 )}
 

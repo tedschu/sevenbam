@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Button } from '@/components/kit/controls';
 import { Icon } from '@/components/kit/icons';
 import { InsetWell } from '@/components/kit/layout';
@@ -7,32 +7,25 @@ import { EmailGroupButton } from '@/components/email-group-button';
 import { colors, pillTones, radius, text } from '@/constants/design';
 import { openSupportEmail } from '@/lib/contact';
 import { AppOrigin } from '@/lib/change-notice';
-import { rsvpLines } from '@/lib/rsvp';
+import { rsvpFor } from '@/lib/rsvp';
 import { supabase } from '@/lib/supabase';
 import type { Availability } from '@/lib/attendance';
 import type { PoolBoard } from '@/lib/substitute-pool';
 
-const answers = [['in', 'Going', pillTones.info], ['out', 'Can’t make it', pillTones.sub]] as const;
-
-/** Regulars are going unless they say otherwise, so Going is already chosen before they answer. */
+/** Says whether this regular is going, with the one button that changes it. */
 export function AttendanceChoice({ mine, owes = false, choose }: { mine: Availability | null; owes?: boolean; choose: (value: Availability) => void }) {
-  const { title, detail } = rsvpLines(mine, owes);
-  return <View style={{ width: '100%', gap: 10 }}>
-    <View>
-      <Text style={[text.bodyStrong, { color: colors.ink }]}>{title}</Text>
-      {detail ? <Text style={[text.meta, { color: colors.inkMuted }]}>{detail}</Text> : null}
+  const { title, detail, action, next } = rsvpFor(mine, owes);
+  const going = next === 'out';
+  const tone = going ? pillTones.info : pillTones.sub;
+  return <View style={{ width: '100%', gap: 12, padding: 14, borderRadius: radius.inset, backgroundColor: tone.bg }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Icon name={going ? 'check' : 'close'} size={22} color={tone.fg} strokeWidth={2.6} />
+      <View style={{ flex: 1 }}>
+        <Text style={[text.sectionTitle, { color: tone.fg }]}>{title}</Text>
+        {detail ? <Text style={[text.meta, { color: colors.ink }]}>{detail}</Text> : null}
+      </View>
     </View>
-    <View accessibilityRole="radiogroup" accessibilityLabel="Are you going?" style={{ flexDirection: 'row', gap: 10 }}>
-      {answers.map(([value, label, tone]) => {
-        const chosen = (mine ?? 'in') === value;
-        return <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: chosen }} accessibilityLabel={label} onPress={() => choose(value)}
-          style={{ flex: 1, minHeight: 52, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.inset,
-            borderWidth: 2, borderColor: chosen ? tone.fg : colors.dashed, backgroundColor: chosen ? tone.bg : colors.white }}>
-          {chosen ? <Icon name="check" size={18} color={tone.fg} strokeWidth={2.6} /> : null}
-          <Text style={[text.bodyStrong, { color: chosen ? tone.fg : colors.ink }]}>{label}</Text>
-        </Pressable>;
-      })}
-    </View>
+    <Button label={action} variant="outline" onPress={() => choose(next)} />
   </View>;
 }
 
@@ -69,12 +62,12 @@ export function AttendanceList({ session, name, partner, league, when, userId }:
   const groups = [
     ['Can’t make it', answers.filter(r => r.status === 'out').map(r =>
       r.shared ? [name(r.profile_id), partner(r.profile_id)].filter(Boolean).join(' & ') : name(r.profile_id))],
-    ['No reply · included in draw', waiting.map(r => r.shared ? name(r.profile_id) + ' (shared)' : name(r.profile_id))],
-    ['Confirmed', answers.filter(r => !r.shared && r.status === 'in').map(r => name(r.profile_id))],
+    ['Going', answers.filter(r => !r.shared && r.status !== 'out').map(r => name(r.profile_id))],
+    ['Shared seats · not confirmed yet', waiting.filter(r => r.shared).map(r => name(r.profile_id))],
     ['Shared seats · confirmed', answers.filter(r => r.shared && r.status === 'in').map(r => name(r.profile_id))],
     ['Seated substitutes', seated.map(p => p.name)],
   ] as const;
-  const body = `Please update your availability for ${league} on ${when}. Open Leagues, select ${league} and find the meetup. Tap Going or Can’t make it so we can plan tables. Thank you!\n\n${AppOrigin}/leagues`;
+  const body = `You’re down as going to ${league} on ${when}. If you can’t make it, open Leagues, select ${league}, find the meetup and tap Can’t make it so we can plan tables. Thank you!\n\n${AppOrigin}/leagues`;
   return <View style={{ gap: 8 }}>
     <Button variant="soft" label={open ? 'Hide attendance' : 'Attendance & reminders'} onPress={() => { setResult(undefined); setOpen(!open); }} />
     {open && <InsetWell style={{ gap: 10 }}>
@@ -86,9 +79,9 @@ export function AttendanceList({ session, name, partner, league, when, userId }:
             <Text style={[text.meta, { color: colors.ink }]}>{names.sort().join(', ') || 'None'}</Text>
           </View> : null)}
           {waiting.some(r => !r.shared && r.profile_id !== userId) && <>
-            <Text style={[text.meta, { color: colors.inkMuted }]}>Draft an email to other regulars who haven’t replied. Review and send it in your mail app.</Text>
+            <Text style={[text.meta, { color: colors.inkMuted }]}>Draft an email asking regulars to say if they can’t make it. Review and send it in your mail app.</Text>
               <EmailGroupButton label="Draft reminder" subject={`Can you play? ${league} · ${when}`} body={body}
-                emptyMessage="No other unanswered players with email addresses."
+                emptyMessage="No other players with email addresses to remind."
                 gather={async () => {
                   const { data, error } = await supabase.rpc('availability_reminder_contacts', { p_session_id: session.id });
                   if (error) throw error;
