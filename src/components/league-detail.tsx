@@ -1677,7 +1677,7 @@ export function LeagueDetail({
                   onChangeText={value => { setSessionDate(value); clearScheduleError(); }}
                   placeholder="2026-09-05"
                   placeholderTextColor={designColors.placeholder}
-                  style={[formFieldInput, { flex: 1 }]}
+                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
                 />
                 <TextInput
                   value={sessionTime}
@@ -1685,7 +1685,7 @@ export function LeagueDetail({
                   placeholder="7:00 pm"
                   placeholderTextColor={designColors.placeholder}
                   autoCapitalize="none"
-                  style={[formFieldInput, { flex: 1 }]}
+                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
                 />
               </View>
               {/* Repeating, for a league that meets on a schedule rather than
@@ -2594,9 +2594,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.one,
   },
-  emailMembers: {
-    marginTop: Spacing.two,
-  },
   /** Ruled off from the roster above it: it is about one member, not all of them. */
   contactBlock: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -2794,9 +2791,6 @@ const styles = StyleSheet.create({
   toggleText: {
     flex: 1,
     gap: Spacing.half,
-  },
-  field: {
-    gap: Spacing.one,
   },
   primaryButton: {
     paddingVertical: Spacing.two,
