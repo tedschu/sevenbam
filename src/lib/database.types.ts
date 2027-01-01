@@ -1021,7 +1021,7 @@ export type Database = {
       is_league_organizer: { Args: { p_league: string }; Returns: boolean }
       join_league_with_token: { Args: { p_token: string; p_as_substitute?: boolean }; Returns: string }
       join_substitute_match: { Args: { p_match_id: string }; Returns: undefined }
-      join_public_league: { Args: { p_league_id: string }; Returns: string }
+      join_public_league: { Args: { p_as_substitute?: boolean; p_league_id: string }; Returns: string }
       league_invite_token: { Args: { p_league_id: string }; Returns: string | null }
       availability_reminder_contacts: {
         Args: { p_session_id: string }
@@ -1083,6 +1083,7 @@ export type Database = {
         Returns: {
           color: string
           created_at: string
+          has_dues: boolean
           id: string
           is_member: boolean
           max_members: number
@@ -1093,7 +1094,9 @@ export type Database = {
           next_location_detail: string
           next_longitude: number
           next_meetup: string
+          regular_dues_cents: number
           seats_left: number
+          sub_dues_cents: number
         }[]
       }
       remove_empty_league_session: { Args: { p_session_id: string }; Returns: undefined }

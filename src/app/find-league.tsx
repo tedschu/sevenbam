@@ -12,6 +12,7 @@ import { initialsOf } from '@/components/match-card';
 import { colors, text } from '@/constants/design';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 import { offerHomeScreenPrompt } from '@/hooks/use-home-screen-prompt';
+import type { PlayAs } from '@/lib/joining';
 import { fetchPublicLeagues, joinPublicLeague, type PublicLeague } from '@/lib/leagues';
 import { fetchSubstituteOpenings, fetchUpcomingMatches, formatWhen, isSeated,
   joinSubstituteOpening, SEATS_PER_MATCH, type SubstituteOpening } from '@/lib/matches';
@@ -72,12 +73,13 @@ export default function FindLeague() {
     return () => { active = false; };
   }, [mode, version]));
 
-  async function join(id: string, sub: boolean) {
+  async function join(id: string, as: PlayAs | 'seat') {
+    const sub = as === 'seat';
     if (busy) return;
     setBusy(id);
     try {
-      if (sub) await joinSubstituteOpening(id);
-      else await joinPublicLeague(id);
+      if (as === 'seat') await joinSubstituteOpening(id);
+      else await joinPublicLeague(id, as);
       retry();
       router.navigate(sub ? '/matches' : '/leagues');
       void offerHomeScreenPrompt(profile.id);
@@ -109,7 +111,7 @@ export default function FindLeague() {
           {directory.map(league => (
             <LeagueCard key={league.id} league={league} now={loadedAt} busy={busy === league.id}
               noteSent={notes.some(n => n.sent && n.league_id === league.id)} onSent={refresh}
-              onJoin={() => join(league.id, false)} />
+              onJoin={(as) => join(league.id, as)} />
           ))}
         </>
       ) : openings.length === 0 ? (
@@ -123,7 +125,7 @@ export default function FindLeague() {
             {o.seats_left} {o.seats_left === 1 ? 'seat' : 'seats'} available. Private venue details appear after you join.
           </Text>
           <Button label="Take a substitute seat" variant="dark" busy={busy === o.match_id}
-            disabled={!!busy} onPress={() => join(o.match_id, true)} />
+            disabled={!!busy} onPress={() => join(o.match_id, 'seat')} />
         </Card>
       ))}
     </ScreenScaffold>

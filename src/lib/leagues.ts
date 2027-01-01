@@ -66,6 +66,10 @@ export type PublicLeague = {
    * invisible to RLS, so the function is the only place this can be read from.
    */
   created_at: string;
+  /** What joining costs. Null prices are free, and only mean something when it has dues. */
+  has_dues: boolean;
+  regular_dues_cents: number | null;
+  sub_dues_cents: number | null;
 };
 
 /** A league plus where the signed-in member stands in it. */
@@ -315,8 +319,8 @@ export async function fetchPublicLeagues(): Promise<PublicLeague[]> {
  * Join a public league. Capacity is checked inside the same statement that
  * inserts, so a stale seat count on the client cannot overfill a league.
  */
-export async function joinPublicLeague(leagueId: string) {
-  const { error } = await supabase.rpc('join_public_league', { p_league_id: leagueId });
+export async function joinPublicLeague(leagueId: string, as: PlayAs) {
+  const { error } = await supabase.rpc('join_public_league', { p_league_id: leagueId, p_as_substitute: as === 'substitute' });
   if (error) throw error;
 }
 

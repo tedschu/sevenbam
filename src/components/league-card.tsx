@@ -4,6 +4,7 @@ import { PublicLeagueSheet } from '@/components/public-league-sheet';
 import { LeagueRowCard } from '@/components/kit/cards';
 import { Button } from '@/components/kit/controls';
 import { formatMiles } from '@/lib/geo';
+import type { PlayAs } from '@/lib/joining';
 import type { PublicLeague } from '@/lib/leagues';
 import { formatWhen, timingNote } from '@/lib/matches';
 
@@ -28,7 +29,7 @@ export function LeagueCard({
   /** The instant the list was classified against; see the note on MatchCard. */
   now?: number;
   busy: boolean;
-  onJoin: () => void;
+  onJoin: (as: PlayAs) => void;
   noteSent: boolean;
   onSent: () => void;
 }) {
@@ -86,9 +87,9 @@ export function LeagueCard({
         noteSent={noteSent} onSent={onSent}
         busy={busy}
         onClose={() => setShowDetail(false)}
-        onJoin={() => {
+        onJoin={(as) => {
           setShowDetail(false);
-          onJoin();
+          onJoin(as);
         }}
       />
     </>
