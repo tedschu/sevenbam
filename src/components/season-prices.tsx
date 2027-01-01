@@ -199,7 +199,7 @@ export function SeasonPrices({ leagueId, ready }: { leagueId: string; ready: boo
         {open ? (
           <View style={{ gap: 14 }}>
             <SheetHeader title={open.name ?? 'Player'} eyebrow={<Text style={small}>{duesDetail(open)}</Text>} onClose={() => setOpen(null)} />
-            <DuesActions person={open} busy={busy} act={(action) => void act(action)} />
+            <DuesActions leagueId={leagueId} person={open} busy={busy} act={(action) => void act(action)} />
           </View>
         ) : null}
       </Sheet>

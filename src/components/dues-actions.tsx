@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Button, GradientButton } from '@/components/kit/controls';
 import { colors, text } from '@/constants/design';
 import { dollars } from '@/lib/dues-math';
+import { type DuesSetup, fetchDuesSetup, openStripeDashboard } from '@/lib/dues-setup';
 import type { DuesPerson, recordDues } from '@/lib/season-dues-api';
 
 const kinds: Record<string, string> = { regular: 'Regular', shared: 'Shared seat', substitute: 'Substitute' };
@@ -36,9 +38,38 @@ export function duesDetail(person: DuesPerson) {
   return kind;
 }
 
+/** The way into Stripe, for the organizer whose account it is. Anyone else is told who to ask. */
+function StripeAccess({ leagueId }: { leagueId: string }) {
+  const [setup, setSetup] = useState<DuesSetup | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    // Without an answer there is no button. Season dues still has one.
+    fetchDuesSetup(leagueId).then((next) => { if (active) setSetup(next); }, () => undefined);
+    return () => { active = false; };
+  }, [leagueId]);
+
+  if (!setup) return null;
+  if (!setup.is_payee) return <Text style={muted}>{setup.payee_name ?? 'Another organizer'} receives these dues and can open this payment in Stripe.</Text>;
+  const open = async () => {
+    setOpening(true);
+    setFailed(false);
+    try { await openStripeDashboard(leagueId); }
+    catch { setFailed(true); }
+    finally { setOpening(false); }
+  };
+  return (
+    <>
+      <Button label="Open Stripe" variant="outline" busy={opening} onPress={() => void open()} />
+      {failed ? <Text accessibilityRole="alert" style={[text.body, { color: colors.danger }]}>Could not open Stripe. Please try again.</Text> : null}
+    </>
+  );
+}
+
 /** What an organizer can do about one person's fee, in Season dues and in Members. */
-export function DuesActions({ person, busy, act }: {
-  person: DuesPerson; busy: boolean; act: (action: Parameters<typeof recordDues>[2]) => void;
+export function DuesActions({ leagueId, person, busy, act }: {
+  leagueId: string; person: DuesPerson; busy: boolean; act: (action: Parameters<typeof recordDues>[2]) => void;
 }) {
   return (
     <>
@@ -49,8 +80,8 @@ export function DuesActions({ person, busy, act }: {
       ) : null}
       {person.status === 'paid_card' ? (
         <Text style={muted}>{person.disputed
-          ? 'Their bank has disputed this payment. Reply in your Stripe dashboard. They can still play.'
-          : 'Paid by card. To refund it, open your Stripe dashboard.'}</Text>
+          ? 'Their bank has disputed this payment. It can be answered in Stripe. They can still play.'
+          : 'Paid by card. Refunds are made in Stripe.'}</Text>
       ) : person.status === 'unpaid' ? (
         <>
           {person.refunded_cents > 0 ? <Text style={muted}>Their card payment was refunded in full, so they can’t play until this is settled.</Text> : null}
@@ -66,6 +97,7 @@ export function DuesActions({ person, busy, act }: {
           <Button label="Undo" variant="outline" busy={busy} onPress={() => act('undo')} />
         </>
       )}
+      {person.status === 'paid_card' || person.paid_twice ? <StripeAccess leagueId={leagueId} /> : null}
     </>
   );
 }

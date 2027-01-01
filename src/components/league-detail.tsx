@@ -1747,7 +1747,7 @@ export function LeagueDetail({
         ) : null}
 </>;
   const memberProps = {
-    dues: dues,
+    leagueId: league.id, dues: dues,
     filter: memberFilter,
     onFilter: setMemberFilter,
     members: members,
