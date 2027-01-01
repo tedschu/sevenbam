@@ -121,6 +121,7 @@ export function StatTile({
   multiline = false,
   label,
   detail,
+  note,
   edgeColor,
   onPress,
   accessibilityLabel,
@@ -130,6 +131,8 @@ export function StatTile({
   label: string;
   /** Set small after the value, such as "of 16". */
   detail?: string;
+  /** A second line under the label, such as "5 subs". */
+  note?: string;
   edgeColor: string;
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -160,6 +163,7 @@ export function StatTile({
         </Text>
         {onPress ? <Icon name="chevronRight" size={12} color={colors.inkMuted} strokeWidth={2.4} /> : null}
       </View>
+      {note ? <Text style={{ fontFamily: fonts.regular, fontSize: 12, lineHeight: 15, color: colors.inkMuted }}>{note}</Text> : null}
     </TileSurface>
   );
 
@@ -169,7 +173,7 @@ export function StatTile({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? [label, value, detail].filter(Boolean).join(' ')}
+      accessibilityLabel={accessibilityLabel ?? [label, value, detail, note].filter(Boolean).join(' ')}
       style={({ pressed }) => ({ flex: 1, transform: [{ translateY: pressed ? 2 : 0 }] })}>
       {content}
     </Pressable>

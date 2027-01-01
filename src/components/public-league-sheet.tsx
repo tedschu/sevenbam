@@ -77,9 +77,7 @@ export function PublicLeagueSheet({
             ? 'No member limit set.'
             : full
               ? 'Full — no seats left.'
-              : `${league.seats_left} ${league.seats_left === 1 ? 'seat' : 'seats'} left of ${
-                  league.max_members
-                }.`}
+              : `${league.seats_left} of ${league.max_members} regular ${league.max_members === 1 ? 'seat' : 'seats'} left.`}
         </Text>
         {league.is_member ? (
           <Text style={[text.meta, { color: colors.link }]}>You are already in this league.</Text>

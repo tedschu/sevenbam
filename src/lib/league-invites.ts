@@ -1,9 +1,10 @@
+import type { PlayAs } from './joining';
 import { supabase } from './supabase';
 
 export type SentInvite = { id: string; email: string; invited_at: string };
 export type LeagueInvite = {
   id: string; league_id: string; league_name: string; organizer_name: string | null;
-  next_meetup: string | null; dues_cents: number | null;
+  next_meetup: string | null; has_dues: boolean; dues_cents: number | null; sub_dues_cents: number | null;
 };
 
 export async function fetchSentInvites(league: string) {
@@ -31,7 +32,8 @@ export async function fetchMyInvites() {
   return data as LeagueInvite[];
 }
 
-export async function answerInvite(invite: string, join: boolean) {
-  const { error } = await supabase.rpc('answer_league_invite', { p_invite: invite, p_join: join });
+/** Joins as a regular or a substitute, or turns the invite down when `as` is null. */
+export async function answerInvite(invite: string, as: PlayAs | null) {
+  const { error } = await supabase.rpc('answer_league_invite', { p_invite: invite, p_join: as !== null, p_as_substitute: as === 'substitute' });
   if (error) throw error;
 }

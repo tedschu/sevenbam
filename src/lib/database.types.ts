@@ -945,8 +945,8 @@ export type Database = {
       invite_to_league: { Args: { p_league: string; p_email: string }; Returns: string }
       league_invite_list: { Args: { p_league: string }; Returns: { id: string; email: string; invited_at: string }[] }
       cancel_league_invite: { Args: { p_invite: string }; Returns: undefined }
-      my_league_invites: { Args: never; Returns: { id: string; league_id: string; league_name: string; organizer_name: string | null; next_meetup: string | null; dues_cents: number | null }[] }
-      answer_league_invite: { Args: { p_invite: string; p_join: boolean }; Returns: string }
+      my_league_invites: { Args: never; Returns: { id: string; league_id: string; league_name: string; organizer_name: string | null; next_meetup: string | null; dues_cents: number | null; has_dues: boolean; sub_dues_cents: number | null }[] }
+      answer_league_invite: { Args: { p_invite: string; p_join: boolean; p_as_substitute?: boolean }; Returns: string }
       send_league_interest: { Args: { p_league: string; p_note: string }; Returns: undefined }
       reply_league_interest: { Args: { p_id: string; p_reply: string }; Returns: undefined }
       withdraw_league_interest: { Args: { p_id: string }; Returns: undefined }
@@ -1019,7 +1019,7 @@ export type Database = {
       is_admin: { Args: never; Returns: boolean }
       is_league_member: { Args: { p_league: string }; Returns: boolean }
       is_league_organizer: { Args: { p_league: string }; Returns: boolean }
-      join_league_with_token: { Args: { p_token: string }; Returns: string }
+      join_league_with_token: { Args: { p_token: string; p_as_substitute?: boolean }; Returns: string }
       join_substitute_match: { Args: { p_match_id: string }; Returns: undefined }
       join_public_league: { Args: { p_league_id: string }; Returns: string }
       league_invite_token: { Args: { p_league_id: string }; Returns: string | null }
