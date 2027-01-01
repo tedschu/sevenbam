@@ -17,6 +17,14 @@ const benefits = [
   'You can still take cash or Venmo',
 ];
 
+// Stripe offers an authenticator app first, which most organizers have never used.
+const stripeTips = [
+  'Have your phone and your bank account details with you.',
+  'When Stripe asks for two-step sign-in, choose text message, not an authenticator app.',
+  'Not a registered business? Choose Individual.',
+  'You can stop partway. Come back here to finish.',
+];
+
 const small = [text.caption, { color: colors.inkMuted }];
 const heading = [text.bodyStrong, { color: colors.ink }];
 
@@ -139,6 +147,17 @@ export function SeasonDuesScreen({ league, onBack }: {
         <SetupStep number={1} title={setup.status === 'ready' ? 'Stripe is ready' : 'Connect Stripe'}
           state={setup.status === 'ready' ? 'done' : 'now'} detail={stepOne(setup, !!someoneElse)}
           action={setup.status === 'ready' && setup.is_payee ? <TextLink label="Open Stripe" onPress={openStripe} /> : undefined}>
+          {!someoneElse && (setup.status === 'not_started' || setup.status === 'action_needed') ? (
+            <View style={{ gap: 8 }}>
+              <Text style={heading}>To make it easy</Text>
+              {stripeTips.map((tip) => (
+                <View key={tip} style={{ flexDirection: 'row', gap: 10 }}>
+                  <Text style={small}>•</Text>
+                  <Text style={[small, { flex: 1 }]}>{tip}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           {someoneElse || setup.status === 'ready' ? null
             : setup.status === 'reviewing' ? <Button label="Check again" busy={busy} onPress={() => void load()} />
             : <GradientButton label={setup.status === 'not_started' ? 'Set up payments' : 'Finish in Stripe'} busy={busy} onPress={start} />}
