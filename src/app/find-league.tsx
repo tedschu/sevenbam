@@ -5,6 +5,7 @@ import { ActivityIndicator, RefreshControl, Text } from 'react-native';
 import { CardHeading } from '@/components/kit/cards';
 import { Button, SegmentedControl } from '@/components/kit/controls';
 import { Card, ScreenHeader, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
+import { MyInvites } from '@/components/my-invites';
 import { LeagueCard } from '@/components/league-card';
 import { useLeagueNotes } from '@/components/league-interest';
 import { initialsOf } from '@/components/match-card';
@@ -91,6 +92,7 @@ export default function FindLeague() {
         badge={needsSetup} onProfilePress={() => router.push('/profile')} />
       <TitleBlock eyebrow="Discover" title="Find a League"
         subtitle={mode === 'leagues' ? 'Join a public league or send the organizers a note.' : 'Fill a seat for one league meetup without joining the season.'} />
+      <MyInvites />
       <SegmentedControl accessibilityLabel="Find opportunities" value={mode} onChange={setMode}
         options={[{ value: 'leagues', label: 'Leagues' }, { value: 'subs', label: 'Substitute seats' }]} />
       {loading ? <ActivityIndicator /> : error ? (

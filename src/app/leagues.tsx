@@ -1,4 +1,5 @@
 import { InterestInbox } from '@/components/league-interest';
+import { MyInvites } from '@/components/my-invites';
 import { ProfileSetupBanner } from '@/components/profile-setup-banner';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -430,6 +431,7 @@ export default function LeaguesScreen() {
       <ProfileSetupBanner />
       <PoolInbox onOpen={openUpdate} />
       <InterestInbox />
+      <MyInvites />
 
       {live.map((league) => (
         <LeagueRow key={league.id} league={league} next={next[league.id]} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />

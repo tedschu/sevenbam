@@ -24,6 +24,7 @@ import {
 import { AutomaticReminders } from '@/components/automatic-reminders';
 import { LeagueNumbers } from '@/components/league-numbers';
 import { CloseLeague, Editor, LeagueSettings } from '@/components/league-settings';
+import { InvitePlayers } from '@/components/invite-players';
 import { HowLeaguesWork, OptionalSetup } from '@/components/league-setup';
 import { SetupStep } from '@/components/setup-step';
 import { MeetupRow } from '@/components/meetup-row';
@@ -1588,6 +1589,7 @@ export function LeagueDetail({
             detail={steps.players === 'done' ? `${members.length} people are in the league`
               : 'Send the link. Everyone joins as a regular, and you can change that later.'}>
             {steps.players === 'done' ? null : inviteButton('invite link', steps.players === 'now')}
+            {steps.players === 'done' ? null : <InvitePlayers leagueId={league.id} />}
           </SetupStep>
           <OptionalSetup leagueId={league.id} onOpenDues={onOpenDues} />
           <HowLeaguesWork />
@@ -2312,6 +2314,7 @@ export function LeagueDetail({
             <CardRow title="Invite link" detail={isArchived ? 'Off while the league is archived' : 'Anyone with the link can join'}>
               {inviteButton('link', true)}
             </CardRow>
+            {isArchived ? null : <InvitePlayers leagueId={league.id} />}
             <CardLine />
           </>
         ) : null}
