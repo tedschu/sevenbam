@@ -5,8 +5,8 @@ export function availabilityEmail(league: string, day: string, when: string, gre
   const copy = {
     regular: {
       subject: `Can you play on ${day}?`,
-      detail: 'You’re included in the table draw by default. Please confirm or decline so your organizer can plan seats.',
-      action: 'Tap “Confirm going” or “Can’t make it”.',
+      detail: 'You’re down as going. Please confirm, or say if you can’t make it, so your organizer can plan seats.',
+      action: 'Tap “Going” or “Can’t make it”.',
     },
     substitute: {
       subject: `Can you sub on ${day}?`,
