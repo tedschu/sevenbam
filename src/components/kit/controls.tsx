@@ -39,7 +39,8 @@ const ButtonHeight: Record<ButtonSize, number> = { lg: 50, md: 48, sm: 44 };
  * Filled, the gradient was the loudest thing on every screen it sat on, and
  * it forced the label dark: white over the gradient's `#FFD44D` midpoint is
  * 1.4:1. As a ring it still reads unmistakably as the brand while `ink` sits
- * on plain white at full contrast. Built as a gradient View padded by the
+ * on the pale tile face at full contrast. The tint, rather than white, is what
+ * lifts the button off a white card. Built as a gradient View padded by the
  * ring width with the flat surface laid inside it, since a border cannot
  * itself take a gradient on either platform.
  */
@@ -95,7 +96,7 @@ export function GradientButton({
         <View
           style={{
             flex: 1,
-            backgroundColor: colors.surface,
+            backgroundColor: colors.tileFace,
             borderRadius: radius.pill,
             paddingHorizontal: size === 'sm' ? 16 : 20,
             flexDirection: 'row',
