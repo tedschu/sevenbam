@@ -9,11 +9,11 @@ import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
 import { paymentFrom } from './payment.ts';
-import { changedPayment, paymentState } from './refunds.ts';
+import { carriesOurFee, changedPayment, paymentState } from './refunds.ts';
 import { isFromStripe } from './signature.ts';
 import { stripe } from './stripe.ts';
 
-type Intent = { latest_charge: { application_fee: string | null } | null };
+type Intent = { latest_charge: { application_fee: string | null; application_fee_amount: number | null } | null };
 type List<T> = { data: T[] };
 type Fee = { amount: number; amount_refunded: number };
 
@@ -49,8 +49,7 @@ Deno.serve(async (req) => {
         stripe<List<{ status: string }>>(key, `/disputes?payment_intent=${intent}&limit=100`, account),
       ]);
       // Organizers can take other payments on the same account. Ours carry our fee.
-      const fee = found.latest_charge?.application_fee;
-      if (!fee) return new Response('Ignored');
+      if (!carriesOurFee(found.latest_charge)) return new Response('Ignored');
       const { data, error } = await supabase.rpc('sync_dues_charge', {
         p_account: account, p_payment_intent: intent, ...paymentState(refunds.data, disputes.data),
       });
@@ -60,6 +59,8 @@ Deno.serve(async (req) => {
       if (data === 'refunded') {
         // Stripe keeps a platform's fee on refunds unless the platform returns it.
         // It never gives back more than was taken, so a repeat is safe.
+        const fee = found.latest_charge?.application_fee;
+        if (!fee) throw new Error('The fee is not ready yet');
         const { amount, amount_refunded } = await stripe<Fee>(key, `/application_fees/${fee}`);
         if (amount_refunded < amount) await stripe(key, `/application_fees/${fee}/refunds`, undefined, 'POST');
       }
