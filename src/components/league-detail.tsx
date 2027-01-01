@@ -26,6 +26,7 @@ import { MeetupAttendance, MeetupPart, TableGrid } from '@/components/meetup-scr
 import { CloseLeague, Editor, LeagueSettings } from '@/components/league-settings';
 import { InvitePlayers } from '@/components/invite-players';
 import { HowLeaguesWork, LeagueChecklist, LeagueSetupCard, type SetupRow } from '@/components/league-setup';
+import { MeetupPlace } from '@/components/meetup-place';
 import { MeetupRow } from '@/components/meetup-row';
 import { Avatar, EmptySeat } from '@/components/avatar';
 import { ChangeNoticePrompt } from '@/components/change-notice-prompt';
@@ -1967,6 +1968,7 @@ export function LeagueDetail({
       <>
         <TitleBlock small title={date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: zone })}
           subtitle={`${session.location}, ${formatTimeWithZone(date, session.time_zone)}`} />
+        <MeetupPlace meetup={session} />
         {error ? <Text accessibilityRole="alert" style={[designText.meta, { color: designColors.danger }]}>{error}</Text> : null}
         {notices}
         {editingSession?.id === session.id ? meetupForm : null}
@@ -2297,6 +2299,8 @@ export function LeagueDetail({
                 ].filter(Boolean).join(', ')}
                 open={openMeetup === session.id}
                 onToggle={() => setPickedMeetup(openMeetup === session.id ? null : session.id)}>
+
+                <MeetupPlace meetup={session} />
 
                 {rsvpPart(session)}
 
