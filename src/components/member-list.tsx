@@ -25,6 +25,7 @@ const danger = [text.meta, { color: colors.danger }];
 const line = { borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 14, gap: 10 } as const;
 
 type Props = {
+  leagueId: string;
   members: LeagueMember[];
   pairs: SharedRegistration[];
   plans: SharedPlan[];
@@ -215,7 +216,7 @@ function PairSheet({ pair, members, plans, upcoming, people, busy, season, onEnd
   );
 }
 
-function MemberSheet({ member, members, pairs, people, season, canShare, userId, busy, onChangeRole, onRemove, onShare, show, close, refresh }: SheetProps & { member: LeagueMember }) {
+function MemberSheet({ leagueId, member, members, pairs, people, season, canShare, userId, busy, onChangeRole, onRemove, onShare, show, close, refresh }: SheetProps & { member: LeagueMember }) {
   const [partner, setPartner] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -298,7 +299,7 @@ function MemberSheet({ member, members, pairs, people, season, canShare, userId,
             <View><Pill {...duesPill(owed)} /></View>
           </CardRow>
           {problem ? <Text accessibilityRole="alert" style={danger}>{problem}</Text> : null}
-          <DuesActions person={owed} busy={saving} act={(action) => void act(action)} />
+          <DuesActions leagueId={leagueId} person={owed} busy={saving} act={(action) => void act(action)} />
         </View>
       ) : null}
 
