@@ -6,8 +6,9 @@
 //
 // This file runs on Deno, not React Native.
 import '@supabase/functions-js/edge-runtime.d.ts';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { disputeEmail } from './dispute-email.ts';
 import { paymentFrom } from './payment.ts';
 import { carriesOurFee, changedPayment, paymentState } from './refunds.ts';
 import { isFromStripe } from './signature.ts';
@@ -16,6 +17,32 @@ import { stripe } from './stripe.ts';
 type Intent = { latest_charge: { application_fee: string | null; application_fee_amount: number | null } | null };
 type List<T> = { data: T[] };
 type Fee = { amount: number; amount_refunded: number };
+type Dispute = { status: string; evidence_details: { due_by: number | null } | null };
+
+/** One email per payment, to whoever receives the dues. Throws if it should be tried again. */
+async function emailAboutDispute(supabase: SupabaseClient, account: string, intent: string, dispute: Dispute) {
+  const key = Deno.env.get('RESEND_API_KEY');
+  const from = Deno.env.get('RESEND_FROM');
+  const origin = Deno.env.get('APP_ORIGIN');
+  if (!key || !from || !origin) return console.error('Dispute email is not configured');
+
+  const { data, error } = await supabase.rpc('claim_dispute_email', { p_account: account, p_payment_intent: intent });
+  if (error) throw new Error(`${error.code} ${error.message}`);
+  const mail = data?.[0];
+  if (!mail) return;
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': `dues-dispute/${mail.checkout}` },
+      body: JSON.stringify({ from, to: [mail.email], ...disputeEmail(mail, dispute.evidence_details?.due_by ?? null, origin) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Resend ${response.status}`);
+  } catch (cause) {
+    await supabase.rpc('release_dispute_email', { p_checkout: mail.checkout });
+    throw cause;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -46,7 +73,7 @@ Deno.serve(async (req) => {
       const [found, refunds, disputes] = await Promise.all([
         stripe<Intent>(key, `/payment_intents/${intent}?expand[]=latest_charge`, account),
         stripe<List<{ amount: number; status: string }>>(key, `/refunds?payment_intent=${intent}&limit=100`, account),
-        stripe<List<{ status: string }>>(key, `/disputes?payment_intent=${intent}&limit=100`, account),
+        stripe<List<Dispute>>(key, `/disputes?payment_intent=${intent}&limit=100`, account),
       ]);
       // Organizers can take other payments on the same account. Ours carry our fee.
       if (!carriesOurFee(found.latest_charge)) return new Response('Ignored');
@@ -64,6 +91,9 @@ Deno.serve(async (req) => {
         const { amount, amount_refunded } = await stripe<Fee>(key, `/application_fees/${fee}`);
         if (amount_refunded < amount) await stripe(key, `/application_fees/${fee}/refunds`, undefined, 'POST');
       }
+      // Last, so a failed email never holds up the record itself.
+      const waiting = disputes.data.find((d) => d.status === 'needs_response');
+      if (waiting) await emailAboutDispute(supabase, account, intent, waiting);
       return new Response(data as string);
     } catch (cause) {
       console.error('Could not record a change', event.id, cause instanceof Error ? cause.message : cause);
