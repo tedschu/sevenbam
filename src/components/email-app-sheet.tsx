@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { Button, TextLink } from '@/components/kit/controls';
@@ -39,11 +40,12 @@ export function EmailAppSheet() {
 /** The same choice, for changing later. Draws nothing where there is no choice to make. */
 export function EmailAppSetting() {
   const [app, setApp] = useState<EmailApp | null>(null);
-  useEffect(() => {
+  // On focus, since the profile stays open behind the screen that asked.
+  useFocusEffect(useCallback(() => {
     let active = true;
     void savedEmailApp().then((saved) => { if (active) setApp(saved); });
     return () => { active = false; };
-  }, []);
+  }, []));
 
   if (!canChooseEmailApp()) return null;
   const change = async () => {
