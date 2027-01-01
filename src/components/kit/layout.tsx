@@ -165,6 +165,7 @@ export function TitleBlock({
   subtitle,
   small = false,
   leading,
+  badge,
 }: {
   eyebrow?: string;
   title: string;
@@ -173,9 +174,12 @@ export function TitleBlock({
   small?: boolean;
   /** The league-colour dot that sits before the eyebrow on a league screen. */
   leading?: React.ReactNode;
+  /** A pill above the title, in place of an eyebrow. */
+  badge?: React.ReactNode;
 }) {
   return (
-    <View style={{ gap: 2 }}>
+    <View style={{ gap: badge ? 6 : 2 }}>
+      {badge}
       {eyebrow ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {leading}
@@ -261,6 +265,23 @@ export function Card({
       {children}
     </View>
   );
+}
+
+/** One fact or setting on a card: what it is, how it stands, and its control on the right. */
+export function CardRow({ title, detail, children }: { title: string; detail?: string; children?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={[text.bodyStrong, { color: colors.ink }]}>{title}</Text>
+        {detail ? <Text style={[text.meta, { color: colors.inkMuted }]}>{detail}</Text> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function CardLine() {
+  return <View style={{ height: 1, backgroundColor: colors.divider }} />;
 }
 
 /** "Nothing booked" — a dashed outline rather than a card, so an empty list does not look full. */

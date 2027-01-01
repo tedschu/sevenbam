@@ -15,6 +15,7 @@ const P = (d: string) => <Path d={d} />;
 
 const Icons = {
   plus: [P('M12 5v14M5 12h14')],
+  check: [P('M5 12.5l4.5 4.5L19 7.5')],
   close: [P('M6 6l12 12M18 6L6 18')],
   /** Tab: Browse. */
   search: [<Circle key="c" cx={11} cy={11} r={7} />, P('M20 20l-4-4')],

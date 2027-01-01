@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Button, GradientButton } from '@/components/kit/controls';
 import { colors, text } from '@/constants/design';
@@ -39,10 +39,11 @@ export function DuesActions({ person, busy, act }: {
         <Text style={muted}>Paid by card. To refund it, open your Stripe dashboard.</Text>
       ) : person.status === 'unpaid' ? (
         <>
-          <Text style={muted}>Mark cash, Venmo or a check as paid. Seven Bam takes no fee on these.</Text>
-          <GradientButton label="Mark as paid" busy={busy} onPress={() => act('paid_directly')} />
-          <Text style={muted}>Letting {person.name ?? 'them'} play for free?</Text>
-          <Button label="Waive fee" variant="outline" busy={busy} onPress={() => act('waived')} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <GradientButton label="Mark as paid" size="md" busy={busy} onPress={() => act('paid_directly')} style={{ flex: 1 }} />
+            <Button label="Waive fee" variant="outline" size="md" busy={busy} onPress={() => act('waived')} style={{ flex: 1 }} />
+          </View>
+          <Text style={[text.meta, { color: colors.inkMuted }]}>Mark cash, Venmo or a check as paid. Seven Bam takes no fee on these.</Text>
         </>
       ) : (
         <>

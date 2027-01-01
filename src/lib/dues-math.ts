@@ -33,3 +33,22 @@ export function dayOf(iso: string) {
   const two = (n: number) => String(n).padStart(2, '0');
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
+
+type Prices = {
+  is_on: boolean; regular_cents: number | null; early_bird_cents: number | null; early_bird_until: string | null;
+  shared_cents: number | null; substitute_cents: number | null;
+};
+
+/** "Regular $100, substitute $25", and the early bird line when there is one. */
+export function priceLines(prices: Prices | undefined): { title: string; detail?: string } {
+  if (!prices?.is_on) return { title: 'No prices yet', detail: 'Set what players pay for this season' };
+  const parts = ([['regular', prices.regular_cents], ['shared', prices.shared_cents], ['substitute', prices.substitute_cents]] as const)
+    .filter(([, cents]) => cents !== null).map(([kind, cents]) => `${kind} ${dollars(cents!)}`);
+  const title = parts.join(', ');
+  return {
+    title: title.charAt(0).toUpperCase() + title.slice(1),
+    detail: prices.early_bird_cents !== null && prices.early_bird_until
+      ? `Early bird ${dollars(prices.early_bird_cents)} until ${new Date(prices.early_bird_until).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`
+      : undefined,
+  };
+}

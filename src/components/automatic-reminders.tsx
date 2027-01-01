@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { Button, GradientButton, Toggle } from '@/components/kit/controls';
+import { Button, GradientButton, TextLink, Toggle } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
-import { Card } from '@/components/kit/layout';
+import { Card, CardLine } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
 import { supabase } from '@/lib/supabase';
 
@@ -26,15 +26,15 @@ export function AutomaticReminders({ leagueId }: { leagueId: string }) {
     return () => { active = false; };
   }, [leagueId, retry]);
 
-  async function save() {
-    if (choice === null || busy) return;
+  async function save(next: number) {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
       const { error } = await supabase.from('league_reminders')
-        .upsert({ league_id: leagueId, hours_before: choice });
+        .upsert({ league_id: leagueId, hours_before: next });
       if (error) throw error;
-      setHours(choice);
+      setHours(next);
       setChoice(null);
     } catch {
       setError('Couldn’t save reminders. Please try again.');
@@ -45,21 +45,21 @@ export function AutomaticReminders({ leagueId }: { leagueId: string }) {
 
   const muted = [text.meta, { color: colors.inkMuted }];
   return <Card gap={8}>
-    <Text style={[text.bodyStrong, { color: colors.ink }]}>Email players who haven’t replied</Text>
     {hours === null ? (!error ? <Text style={muted}>Loading…</Text> :
       <Button label="Retry" onPress={() => { setError(''); setRetry(retry + 1); }} />) : <>
-      <Text style={muted}>{hours
-        ? `On · ${hours} hours before each league night. Each regular or sub who hasn’t said whether they can play gets one email. So do partners on an unconfirmed shared seat.`
-        : 'Off · Turn this on once and it covers every league night, including future seasons.'}</Text>
-      {choice === null ? <Button size="sm" variant="outline"
-        label={hours ? 'Change reminders' : 'Set up reminders'} onPress={() => setChoice(hours || 48)} /> : <>
-        <Text style={muted}>Remind regulars and subs who haven’t replied, plus both partners on unconfirmed shared seats. One partner’s response covers both. Players who turned off table updates are skipped.</Text>
+      {/* Turning it on asks when first, because emails can go out as soon as it is saved. */}
+      <Toggle label="Ask players who haven’t replied" value={!!hours || choice !== null} disabled={busy}
+        description={hours ? `Emailed ${hours} hours before each meetup` : 'Off'}
+        onValueChange={on => { setError(''); if (on) setChoice(48); else if (hours) { setChoice(null); void save(0); } else setChoice(null); }} />
+      <CardLine />
+      <Text style={muted}>Goes to regulars and subs who haven’t said whether they can play, and to partners on an unconfirmed shared membership. Anyone who turned off table updates is skipped.</Text>
+      {choice === null ? (hours ? <TextLink label="Change timing" onPress={() => setChoice(hours)} style={{ alignSelf: 'flex-start' }} /> : null) : <>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {[24, 48, 72, 0].map(h => <FilterChip key={h} label={h ? h + ' hours' : 'Off'}
+          {[24, 48, 72].map(h => <FilterChip key={h} label={h + ' hours'}
             selected={choice === h} onPress={() => { if (!busy) setChoice(h); }} />)}
         </View>
-        {!!choice && <Text style={muted}>If a meetup is already within {choice} hours, reminders can go out right away. We skip the final hour.</Text>}
-        <GradientButton label={choice ? 'Save reminders' : 'Turn off reminders'} busy={busy} onPress={save} />
+        <Text style={muted}>If a meetup is already within {choice} hours, emails can go out right away. We skip the final hour.</Text>
+        <GradientButton label="Save reminders" size="md" busy={busy} onPress={() => void save(choice)} />
         <Button label="Cancel" disabled={busy} onPress={() => { setChoice(null); setError(''); }} />
       </>}
     </>}

@@ -169,6 +169,7 @@ export function NeedsSubCard({
 /** A league, on Find a League and on the Leagues list. */
 export function LeagueRowCard({
   name,
+  tile,
   badge,
   status,
   meta,
@@ -178,6 +179,8 @@ export function LeagueRowCard({
   muted = false,
 }: {
   name: string;
+  /** The league's own colour and initials, in place of the trophy. */
+  tile?: { color: string; initials: string };
   /** Your part in the league, as a label in place of the LEAGUE line. */
   badge?: { label: string; tone: PillTone };
   /** "Full", "Meets soon" — whatever qualifies the LEAGUE label. */
@@ -210,11 +213,13 @@ export function LeagueRowCard({
             width: chip,
             height: chip,
             borderRadius: radius.iconChip,
-            backgroundColor: pillTones.league.bg,
+            backgroundColor: tile?.color ?? pillTones.league.bg,
             alignItems: 'center',
             justifyContent: 'center',
           }}>
-          <Icon name="trophyHandles" size={compact ? 22 : 26} color={pillTones.league.fg} />
+          {tile ? (
+            <Text style={{ fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, color: colors.ink }}>{tile.initials}</Text>
+          ) : <Icon name="trophyHandles" size={compact ? 22 : 26} color={pillTones.league.fg} />}
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           {badge ? <Pill {...badge} /> : (

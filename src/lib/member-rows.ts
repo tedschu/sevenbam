@@ -23,6 +23,8 @@ export type MemberFilter = 'all' | 'unpaid' | 'subs';
 
 export const nameOf = (member: RowMember | undefined) => member?.profile?.name ?? 'Unnamed member';
 
+export const firstName = (member: RowMember | undefined) => nameOf(member).trim().split(/\s+/)[0];
+
 export function roleOf(member: RowMember): string {
   const plays = member.is_regular ? (member.is_substitute ? 'Regular, also offered open seats' : 'Regular')
     : member.is_substitute ? 'Substitute' : 'Not playing';

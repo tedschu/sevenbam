@@ -22,7 +22,8 @@ import { colors, radius, text } from '@/constants/design';
 import { LeagueColorNames, LeagueColors, type LeagueColor } from '@/constants/theme';
 import { useGlobalView } from '@/hooks/use-global-view';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
-import { createLeague, fetchMyLeagues, type MyLeague } from '@/lib/leagues';
+import { nextMeetupLine } from '@/lib/league-overview';
+import { createLeague, fetchMyLeagues, fetchNextMeetups, type MyLeague, type NextMeetup } from '@/lib/leagues';
 import { fetchMyBearings } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
 
@@ -174,12 +175,13 @@ function NewLeagueForm({
  * standings are still worth reading, and its line says so, since the Organizer
  * label on its own would suggest there is still something to organize.
  */
-function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void }) {
+function LeagueRow({ league, next, onPress }: { league: MyLeague; next: NextMeetup | undefined; onPress: () => void }) {
   const isArchived = league.archived_at !== null;
 
   return (
     <LeagueRowCard
       name={league.name}
+      tile={{ color: LeagueColors[league.color] ?? colors.teal, initials: initialsOf(league.name) }}
       muted={isArchived}
       /* A viewer is an admin in global view looking at a league they are not in.
          Said plainly, because a list that mixes leagues you belong to with
@@ -191,7 +193,7 @@ function LeagueRow({ league, onPress }: { league: MyLeague; onPress: () => void 
             ? { label: 'Not a member, viewing', tone: 'neutral' }
             : { label: 'Member', tone: 'neutral' }
       }
-      meta={isArchived ? 'Archived · standings still count' : 'Seasons, meetups and standings'}
+      meta={isArchived ? 'Archived · standings still count' : nextMeetupLine(next)}
       onPress={onPress}
     />
   );
@@ -213,6 +215,7 @@ export default function LeaguesScreen() {
   }>();
   const needsSetup = useNeedsProfileSetup();
   const [leagues, setLeagues] = useState<MyLeague[]>([]);
+  const [next, setNext] = useState<Record<string, NextMeetup>>({});
   const [me, setMe] = useState<{ name: string | null; avatarUrl: string | null }>({
     name: null,
     avatarUrl: null,
@@ -240,8 +243,11 @@ export default function LeaguesScreen() {
 
       setUserId(user.id);
       setMe(await fetchMyBearings(user.id));
-      setLeagues(await fetchMyLeagues(user.id, globalView));
+      const found = await fetchMyLeagues(user.id, globalView);
+      setLeagues(found);
       setError(null);
+      // Only the cards' second line depends on this, so it never holds up the list.
+      setNext(await fetchNextMeetups(found.map((league) => league.id)).catch(() => ({})));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load your leagues.');
     }
@@ -413,7 +419,7 @@ export default function LeaguesScreen() {
             ? 'Not in a league'
             : `${leagues.length} ${leagues.length === 1 ? 'league' : 'leagues'}`
         }
-        title="My Leagues"
+        title="Leagues"
         subtitle="Meetups, attendance and season standings"
       />
 
@@ -426,14 +432,14 @@ export default function LeaguesScreen() {
       <InterestInbox />
 
       {live.map((league) => (
-        <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+        <LeagueRow key={league.id} league={league} next={next[league.id]} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
       ))}
 
       {archived.length > 0 ? (
         <>
           <SectionHeader title="Archived" />
           {archived.map((league) => (
-            <LeagueRow key={league.id} league={league} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
+            <LeagueRow key={league.id} league={league} next={next[league.id]} onPress={() => { setPoolTarget(null); setRequestedMeetup(null); setOpenLeagueId(league.id); }} />
           ))}
         </>
       ) : null}
@@ -442,7 +448,7 @@ export default function LeaguesScreen() {
       {isCreating ? (
         <NewLeagueForm onCreate={create} onCancel={() => setIsCreating(false)} busy={busy} />
       ) : (
-        <GradientButton icon="plus" label="New league" onPress={() => setIsCreating(true)} />
+        <GradientButton icon="plus" label="Create a league" onPress={() => setIsCreating(true)} />
       )}
 
       {!isLoading && leagues.length === 0 && !isCreating ? (

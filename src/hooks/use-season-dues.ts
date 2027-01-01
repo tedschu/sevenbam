@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { fetchDuesSetup } from '@/lib/dues-setup';
-import { type DuesPerson, fetchSeasonDues } from '@/lib/season-dues-api';
+import { type DuesPerson, type DuesSettings, fetchSeasonDues } from '@/lib/season-dues-api';
 
-export type SeasonDues = { people: DuesPerson[]; failed: boolean; refresh: () => void };
+export type SeasonDues = { people: DuesPerson[]; settings?: DuesSettings; failed: boolean; refresh: () => void };
 const nobody: DuesPerson[] = [];
 
 /**
@@ -15,7 +15,7 @@ const nobody: DuesPerson[] = [];
  * someone owes.
  */
 export function useSeasonDues(leagueId: string, seasonId: string | null, members: unknown, pairs: unknown): SeasonDues {
-  const [loaded, setLoaded] = useState<{ season: string; people: DuesPerson[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ season: string; people: DuesPerson[]; settings?: DuesSettings } | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -23,12 +23,13 @@ export function useSeasonDues(leagueId: string, seasonId: string | null, members
     let active = true;
     (async () => {
       try {
-        const people = (await fetchDuesSetup(leagueId)) ? (await fetchSeasonDues(seasonId)).people : nobody;
-        if (active) { setLoaded({ season: seasonId, people }); setFailed(false); }
+        const found = (await fetchDuesSetup(leagueId)) ? await fetchSeasonDues(seasonId) : { people: nobody };
+        if (active) { setLoaded({ season: seasonId, ...found }); setFailed(false); }
       } catch { if (active) setFailed(true); }
     })();
     return () => { active = false; };
   }, [leagueId, seasonId, members, pairs, revision]);
   const refresh = useCallback(() => setRevision((n) => n + 1), []);
-  return { people: seasonId && loaded?.season === seasonId ? loaded.people : nobody, failed: !!seasonId && failed, refresh };
+  const current = seasonId && loaded?.season === seasonId ? loaded : null;
+  return { people: current?.people ?? nobody, settings: current?.settings, failed: !!seasonId && failed, refresh };
 }

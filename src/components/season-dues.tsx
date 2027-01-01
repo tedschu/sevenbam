@@ -4,9 +4,11 @@ import { ActivityIndicator, Linking, Text, View } from 'react-native';
 
 import { SeasonPrices } from '@/components/season-prices';
 import { Button, GradientButton, IconButton, Pill, TextLink } from '@/components/kit/controls';
-import { Card, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
+import { Card, CardLine, CardRow, PageSection, ScreenScaffold, TitleBlock } from '@/components/kit/layout';
 import { colors, text } from '@/constants/design';
 import { type DuesSetup, fetchDuesSetup, openDuesSetup, refreshDuesSetup } from '@/lib/dues-setup';
+import { priceLines } from '@/lib/dues-math';
+import type { DuesSettings } from '@/lib/season-dues-api';
 
 const pills = {
   not_started: { label: 'Not set up', tone: 'neutral' },
@@ -28,8 +30,15 @@ const heading = [text.bodyStrong, { color: colors.ink }];
 /** Organizers hold a full Stripe account of their own, so they sign in there themselves. */
 const openStripe = () => void Linking.openURL('https://dashboard.stripe.com/').catch(() => {});
 
-/** The dues section of the organizer's league page. Draws nothing unless dues are on for this league. */
-export function SeasonDuesCard({ leagueId, onOpen }: { leagueId: string; onOpen: () => void }) {
+const stripeLines = {
+  not_started: 'Connect Stripe to take card payments',
+  action_needed: 'Stripe needs more information',
+  reviewing: 'Stripe is checking the details',
+  ready: 'Stripe is ready',
+} as const;
+
+/** Null until it loads, and when dues are not on for this league. */
+export function useDuesSetup(leagueId: string) {
   const [setup, setSetup] = useState<DuesSetup | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -39,12 +48,21 @@ export function SeasonDuesCard({ leagueId, onOpen }: { leagueId: string; onOpen:
     );
     return () => { active = false; };
   }, [leagueId]));
+  return setup;
+}
+
+/** The dues section of the organizer's league page. Draws nothing unless dues are on for this league. */
+export function SeasonDuesCard({ leagueId, settings, onOpen }: { leagueId: string; settings?: DuesSettings; onOpen: () => void }) {
+  const setup = useDuesSetup(leagueId);
   if (!setup) return null;
   return (
     <>
       <PageSection title="Season dues" subtitle="What players pay, and where it goes" />
       <Card gap={10}>
-        <Pill {...pills[setup.status]} />
+        <CardRow {...priceLines(settings)} />
+        <CardLine />
+        <CardRow title={setup.status === 'not_started' ? 'Not taking payments yet' : `Paid out to ${setup.payee_name ?? 'an organizer'}`}
+          detail={stripeLines[setup.status]} />
         <Button label="Open season dues" variant="outline" onPress={onOpen} />
         {setup.is_payee && setup.status === 'ready' ? (
           <TextLink label="Open Stripe dashboard" onPress={openStripe} style={{ alignSelf: 'flex-start', paddingVertical: 6 }} />
