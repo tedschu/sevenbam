@@ -1,12 +1,15 @@
-import { NoteEditor } from '@/components/league-interest';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
-import { GradientButton } from '@/components/kit/controls';
+import { JoinChoice } from '@/components/join-choice';
+import { NoteEditor } from '@/components/league-interest';
+import { Button, GradientButton } from '@/components/kit/controls';
 import { LeagueDot } from '@/components/kit/layout';
 import { MapLink } from '@/components/match-detail-sheet';
 import { Sheet, SheetFooter, SheetHeader, SheetSection } from '@/components/kit/sheet';
 import { colors, leagueEdge, text } from '@/constants/design';
 import { formatMiles } from '@/lib/geo';
+import type { PlayAs } from '@/lib/joining';
 import type { PublicLeague } from '@/lib/leagues';
 import { canMap, openMap } from '@/lib/maps';
 import { formatFullWhen } from '@/lib/matches';
@@ -38,7 +41,7 @@ export function PublicLeagueSheet({
   visible: boolean;
   busy: boolean;
   onClose: () => void;
-  onJoin: () => void;
+  onJoin: (as: PlayAs) => void;
   noteSent: boolean;
   onSent: () => void;
 }) {
@@ -52,11 +55,33 @@ export function PublicLeagueSheet({
     longitude: league.next_longitude,
   };
 
+  const [choosing, setChoosing] = useState(false);
+  const [as, setAs] = useState<PlayAs | null>(null);
+  const close = () => {
+    if (busy) return;
+    setChoosing(false);
+    setAs(null);
+    onClose();
+  };
+
+  if (choosing) return (
+    <Sheet visible={visible} onClose={close}>
+      <SheetHeader title={`Join ${league.name}?`} onClose={close} />
+      <JoinChoice value={as} onChange={setAs} disabled={busy}
+        dues={league.has_dues ? { regular: league.regular_dues_cents, substitute: league.sub_dues_cents } : null} />
+      {noteSent ? <Text style={[text.caption, { color: colors.inkMuted }]}>Joining also clears your note and any reply.</Text> : null}
+      <SheetFooter>
+        <Button label="Not now" variant="plain" disabled={busy} onPress={close} />
+        <GradientButton label="Join league" busy={busy} disabled={!as} onPress={() => { if (as) onJoin(as); }} style={{ flex: 1 }} />
+      </SheetFooter>
+    </Sheet>
+  );
+
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={close}>
       <SheetHeader
         title={league.name}
-        onClose={onClose}
+        onClose={close}
         eyebrow={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <LeagueDot color={tint} />
@@ -139,7 +164,7 @@ export function PublicLeagueSheet({
       )}
       {league.is_member || full ? null : (
         <SheetFooter>
-          <GradientButton label="Join league" onPress={onJoin} busy={busy} style={{ flex: 1 }} />
+          <GradientButton label="Join league" onPress={() => setChoosing(true)} style={{ flex: 1 }} />
         </SheetFooter>
       )}
     </Sheet>

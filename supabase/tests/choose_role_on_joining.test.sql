@@ -93,7 +93,7 @@ do $$ declare x record; v uuid; r record; begin
 end $$;
 
 -- The member limit counts regulars. Substitutes and organizers who do not play are extra.
-do $$ declare x record; v_left int; v_all int; v_regulars int; v_eve uuid := pg_temp.mk_user('eve'); v_fay uuid := pg_temp.mk_user('fay'); begin
+do $$ declare x record; r record; v_gus uuid := pg_temp.mk_user('gus'); v_left int; v_all int; v_regulars int; v_eve uuid := pg_temp.mk_user('eve'); v_fay uuid := pg_temp.mk_user('fay'); begin
   select * into x from f;
   select count(*) filter (where is_regular), count(*) into v_regulars, v_all from public.league_members where league_id = x.league;
   if v_all - v_regulars < 2 then raise exception 'this needs substitutes in the league'; end if;
@@ -102,12 +102,25 @@ do $$ declare x record; v_left int; v_all int; v_regulars int; v_eve uuid := pg_
   select seats_left, member_count into v_left, v_all from public.public_leagues() where id = x.league;
   perform pg_temp.expect(v_left, 1);
   perform pg_temp.expect(v_all, (select count(*)::int from public.league_members where league_id = x.league));
+  select * into r from public.public_leagues() where id = x.league;
+  perform pg_temp.expect(r.has_dues, true);
+  perform pg_temp.expect(r.regular_dues_cents, 10000);
+  perform pg_temp.expect(r.sub_dues_cents, null::int);
+  -- Joining from Find a League as a substitute leaves the regular spot open.
+  perform pg_temp.act_as(v_gus);
+  perform public.join_public_league(x.league, true);
+  perform pg_temp.expect(pg_temp.plays(x.league, v_gus), 'substitute');
+  perform pg_temp.expect(public.season_dues_kind(x.season, v_gus), 'substitute');
+  perform pg_temp.act_as(v_eve);
+  -- An app that does not ask still adds a regular.
   perform public.join_public_league(x.league);
   perform pg_temp.expect(pg_temp.plays(x.league, v_eve), 'regular');
   perform pg_temp.act_as(v_fay);
   select seats_left into v_left from public.public_leagues() where id = x.league;
   perform pg_temp.expect(v_left, 0);
   perform pg_temp.refused(format('select public.join_public_league(%L)', x.league), 'That league is full.');
+  -- A full league takes nobody new from Find a League, either way.
+  perform pg_temp.refused(format('select public.join_public_league(%L, true)', x.league), 'That league is full.');
 end $$;
 
 set local role anon;
@@ -115,6 +128,8 @@ do $$ begin
   perform pg_temp.refused($q$select public.join_league_with_token('choose-role', true)$q$, 'permission denied%');
   perform pg_temp.refused('select public.answer_league_invite(gen_random_uuid(), true, true)', 'permission denied%');
   perform pg_temp.refused('select * from public.my_league_invites()', 'permission denied%');
+  perform pg_temp.refused('select * from public.public_leagues()', 'permission denied%');
+  perform pg_temp.refused('select public.join_public_league(gen_random_uuid(), true)', 'permission denied%');
 end $$;
 reset role;
 rollback;

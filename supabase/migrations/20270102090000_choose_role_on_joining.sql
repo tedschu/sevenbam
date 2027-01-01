@@ -95,8 +95,9 @@ grant execute on function public.my_league_invites(), public.answer_league_invit
   public.join_league_with_token(text, boolean) to authenticated;
 
 -- The limit covers regulars only, in the listing and in the check that admits people.
--- member_count still counts everyone.
-create or replace function public.public_leagues()
+-- member_count still counts everyone. The listing also says what each way of playing costs.
+drop function public.public_leagues();
+create function public.public_leagues()
 returns table (
   id uuid,
   name text,
@@ -111,7 +112,10 @@ returns table (
   next_latitude double precision,
   next_longitude double precision,
   -- Appended, so the client's existing field order is untouched.
-  created_at timestamptz
+  created_at timestamptz,
+  has_dues boolean,
+  regular_dues_cents integer,
+  sub_dues_cents integer
 )
 language sql
 stable
@@ -135,8 +139,12 @@ as $$
     upcoming.location_detail,
     upcoming.latitude,
     upcoming.longitude,
-    l.created_at
+    l.created_at,
+    d.charges is not null,
+    d.regular_cents,
+    d.substitute_cents
   from public.leagues l
+  left join lateral (select true as charges, j.* from sevenbam_private.joining_dues(l.id) j) d on true
   cross join lateral (
     select count(*) as member_count, count(*) filter (where lm.is_regular) as regular_count
     from public.league_members lm
@@ -159,7 +167,8 @@ as $$
   and (select auth.uid()) is not null;
 $$;
 
-create or replace function public.join_public_league(p_league_id uuid)
+drop function public.join_public_league(uuid);
+create function public.join_public_league(p_league_id uuid, p_as_substitute boolean default false)
 returns uuid
 language plpgsql
 security definer
@@ -171,6 +180,7 @@ declare
   v_archived timestamptz;
   v_max integer;
   v_count integer;
+  v_sub boolean := coalesce(p_as_substitute, false);
 begin
   if v_caller is null then
     raise exception 'You must be signed in to join a league.';
@@ -216,8 +226,8 @@ begin
     end if;
   end if;
 
-  insert into public.league_members (league_id, profile_id, role)
-  values (p_league_id, v_caller, 'member')
+  insert into public.league_members (league_id, profile_id, role, is_regular, is_substitute)
+  values (p_league_id, v_caller, 'member', not v_sub, v_sub)
   on conflict (league_id, profile_id) do nothing;
 
   return p_league_id;
@@ -226,3 +236,6 @@ $$;
 
 comment on column public.leagues.max_members is
   'The most regulars an open league takes from Find a League. Substitutes do not count. Null is no limit.';
+
+revoke all on function public.public_leagues(), public.join_public_league(uuid, boolean) from public, anon;
+grant execute on function public.public_leagues(), public.join_public_league(uuid, boolean) to authenticated;
