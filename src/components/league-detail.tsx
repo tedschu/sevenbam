@@ -51,6 +51,7 @@ import {
   PageSection,
   TitleBlock,
 } from '@/components/kit/layout';
+import { DateField } from '@/components/kit/date-field';
 import { StatTile } from '@/components/kit/tiles';
 import {
   colors as designColors,
@@ -1673,21 +1674,17 @@ export function LeagueDetail({
                 {/* One form does both jobs, so leaving it puts back whichever was open. */}
                 <TextLink label="Cancel" onPress={() => { if (editingSession) stopEditing(); else setIsAddingSession(false); }} />
               </View>
-              <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ gap: 10 }}>
+                <DateField label="Meetup date" value={sessionDate}
+                  onChange={value => { setSessionDate(value); clearScheduleError(); }} />
                 <TextInput
-                  value={sessionDate}
-                  onChangeText={value => { setSessionDate(value); clearScheduleError(); }}
-                  placeholder="2026-09-05"
-                  placeholderTextColor={designColors.placeholder}
-                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
-                />
-                <TextInput
+                  accessibilityLabel="Start time"
                   value={sessionTime}
                   onChangeText={value => { setSessionTime(value); clearScheduleError(); }}
                   placeholder="7:00 pm"
                   placeholderTextColor={designColors.placeholder}
                   autoCapitalize="none"
-                  style={[formFieldInput, { flex: 1, minWidth: 0 }]}
+                  style={formFieldInput}
                 />
               </View>
               {/* Repeating, for a league that meets on a schedule rather than
@@ -1713,13 +1710,8 @@ export function LeagueDetail({
               {editingSession || sessionRepeat === 'once' ? null : (
                 <View style={{ gap: 6 }}>
                   <Text style={formFieldLabel}>REPEAT UNTIL</Text>
-                  <TextInput
-                    value={sessionUntil}
-                    onChangeText={value => { setSessionUntil(value); clearScheduleError(); }}
-                    placeholder="2026-12-19"
-                    placeholderTextColor={designColors.placeholder}
-                    style={formFieldInput}
-                  />
+                  <DateField label="Repeat until" value={sessionUntil} min={sessionDate}
+                    onChange={value => { setSessionUntil(value); clearScheduleError(); }} />
                   {/* Monthly is read off the date rather than asked about
                       separately, so it has to say which rule it inferred — "the
                       first Tuesday" and "the 5th" are the same date in September

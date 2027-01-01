@@ -57,7 +57,7 @@ function isoDate(date: Date) {
 }
 
 /** Local midnight for a `yyyy-mm-dd`, or null if it is not a real date. */
-function parseDate(value: string): Date | null {
+export function dateOfDay(value: string): Date | null {
   const text = value.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
 
@@ -105,7 +105,7 @@ const Ordinals = ['first', 'second', 'third', 'fourth', 'fifth'];
  * from the date, rather than leaving "Monthly" to be guessed at.
  */
 export function describeMonthly(start: string): string | null {
-  const from = parseDate(start);
+  const from = dateOfDay(start);
   if (!from) return null;
 
   const { ordinal } = weekdayPositionOf(from);
@@ -122,12 +122,12 @@ export function describeMonthly(start: string): string | null {
  * one meetup, and the form says so instead of quietly creating it.
  */
 export function expandDates(start: string, end: string, frequency: Frequency): Expansion {
-  const from = parseDate(start);
+  const from = dateOfDay(start);
   if (!from) return Empty;
 
   if (frequency === 'once') return { dates: [isoDate(from)], capped: false, skipped: 0 };
 
-  const until = parseDate(end);
+  const until = dateOfDay(end);
   if (!until || until < from) return Empty;
 
   // Gathered one past the cap and sliced back, so `capped` states whether there
@@ -174,7 +174,7 @@ export function expandDates(start: string, end: string, frequency: Frequency): E
 
 /** "Sat, Sep 5" — for telling the organizer what they are about to create. */
 export function formatDateOnly(date: string) {
-  const parsed = parseDate(date);
+  const parsed = dateOfDay(date);
   if (!parsed) return date;
 
   return parsed.toLocaleDateString(undefined, {
