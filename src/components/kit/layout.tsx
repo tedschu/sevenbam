@@ -600,7 +600,7 @@ export function TabBarButton({
       accessibilityState={{ selected: !!isFocused }}
       // Announced as well as drawn: a coloured dot says nothing to a screen
       // reader, and this one is the only prompt some members get.
-      accessibilityLabel={unread ? `${label}, ${unread} ${unread === 1 ? 'meetup' : 'meetups'} with unread updates` : badge ? `${label} — setup needed` : label}
+      accessibilityLabel={unread ? `${label}, ${unread} ${unread === 1 ? 'notification' : 'notifications'}` : badge ? `${label} — setup needed` : label}
       style={{ flex: icon === 'search' ? 1.22 : icon === 'trophy' ? 1.1 : 1, alignItems: 'center', gap: 3 }}>
       {isFocused ? (
         <LinearGradient

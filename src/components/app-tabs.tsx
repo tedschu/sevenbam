@@ -1,7 +1,7 @@
 import { Tabs, TabList, TabSlot, TabTrigger } from 'expo-router/ui';
 
 import { TabBarButton, TabBarShell } from '@/components/kit/layout';
-import { usePoolUpdates } from '@/components/pool-updates';
+import { notificationCount, usePoolUpdates } from '@/components/pool-updates';
 import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
 
 /**
@@ -16,7 +16,7 @@ import { useNeedsProfileSetup } from '@/hooks/use-profile-setup';
  */
 export default function AppTabs() {
   const needsSetup = useNeedsProfileSetup();
-  const { updates } = usePoolUpdates();
+  const { updates, invites } = usePoolUpdates();
 
   return (
     <Tabs>
@@ -37,7 +37,7 @@ export default function AppTabs() {
       <TabList asChild>
         <TabBarShell>
           <TabTrigger name="leagues" href="/leagues" asChild>
-            <TabBarButton icon="trophy" label="My Leagues" unread={updates.length} />
+            <TabBarButton icon="trophy" label="My Leagues" unread={notificationCount(updates, invites)} />
           </TabTrigger>
           <TabTrigger name="matches" href="/matches" asChild>
             <TabBarButton icon="calendar" label="Schedule" />
