@@ -37,4 +37,5 @@ test('each check has fixed wording', () => {
   assert.deepEqual(checkText({ key: 'emails', count: 101, oldest: '2026-09-03T18:00:00Z', dismissed: false }),
     { title: 'Meetup emails', detail: '101 unsent. Oldest: Sep 3.' });
   assert.equal(checkText({ key: 'stripe', count: 1, oldest: null, dismissed: false }).detail, '1 not ready.');
+  assert.equal(checkText({ key: 'weekly', count: 2, oldest: '2027-01-08T14:00:00Z', dismissed: false }).detail, '2 not sent.');
 });

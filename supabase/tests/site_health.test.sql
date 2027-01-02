@@ -124,6 +124,60 @@ begin
   perform pg_temp.expect(not exists(select from sevenbam_private.site_issues() where check_key='jobs' and item like j||':%'),'Warned about a job that works again');
 end $$;
 
+-- The Friday email: the right hours in winter and summer, once each, only to people who have it on.
+do $$
+declare f fixture%rowtype; fri timestamptz:='2027-01-08 08:00 America/Chicago'; jul timestamptz:='2027-07-09 08:00 America/Chicago';
+  latest date:=date_trunc('week',now() at time zone 'America/Chicago'-interval '4 days 9 hours')::date+4; h jsonb; n int; r record;
+begin
+  select * into strict f from fixture;
+  update public.site_health_viewers set weekly_email_from=null;
+  perform pg_temp.expect(not exists(select from sevenbam_private.site_emails_due(fri)),'Emailed somebody who never turned it on');
+  update public.site_health_viewers set weekly_email_from='2027-01-08' where profile_id=f.owner;
+  for r in select * from (values(fri,1),(fri-interval '1 minute',0),(fri+interval '3 hours 59 minutes',1),(fri+interval '4 hours',0),
+      (fri+interval '1 day',0),(fri-interval '7 days',0),(jul,1),(jul-interval '1 minute',0)) x(at,want) loop
+    select count(*) into n from sevenbam_private.site_emails_due(r.at);
+    perform pg_temp.expect(n=r.want,format('%s emails due at %s, expected %s',n,r.at,r.want));
+  end loop;
+
+  -- The schedule calls the sender only when something is due, with a key it accepts.
+  delete from vault.secrets where name='notify_dropouts_url';
+  perform vault.create_secret('http://127.0.0.1:9/functions/v1/notify-dropouts','notify_dropouts_url');
+  select count(*) into n from net.http_request_queue;
+  perform sevenbam_private.dispatch_site_emails(fri-interval '1 hour');
+  perform pg_temp.expect((select count(*) from net.http_request_queue)=n,'Called the sender with nothing due');
+  perform sevenbam_private.dispatch_site_emails(fri);
+  select * into r from net.http_request_queue order by id desc limit 1;
+  perform pg_temp.expect(r.url='http://127.0.0.1:9/functions/v1/site-health-email' and public.is_outbox_caller(r.headers->>'x-outbox-key'),'The sender would not get this call');
+
+  -- Claimed once. A failure can be tried again ten minutes later, a success never.
+  select c.health into h from sevenbam_private.claim_site_emails(fri) c where c.profile_id=f.owner;
+  perform pg_temp.expect(h->>'through'='2027-01-07','The week should end on Thursday');
+  perform pg_temp.expect(not exists(select from sevenbam_private.claim_site_emails(fri+interval '5 minutes')),'Claimed twice');
+  perform public.finish_site_health_email(f.owner,'2027-01-08','Resend 500');
+  select count(*) into n from sevenbam_private.claim_site_emails(fri+interval '15 minutes');
+  perform pg_temp.expect(n=1,'A failed email was not tried again');
+  perform public.finish_site_health_email(f.owner,'2027-01-08');
+  perform pg_temp.expect(not exists(select from sevenbam_private.site_emails_due(fri+interval '1 hour')),'Would send a second copy');
+
+  -- A Friday that went by without it warns. Turning it on later does not.
+  update public.site_health_viewers set weekly_email_from=latest where profile_id=f.owner;
+  delete from public.site_health_emails;
+  perform pg_temp.expect((select count(*) from sevenbam_private.site_issues() where check_key='weekly')=1,'A missed Friday did not warn');
+  perform public.dismiss_site_check('weekly',true);
+  perform pg_temp.expect(public.site_health()->'checks' @> '[{"key":"weekly","dismissed":true}]','Could not dismiss it');
+  update public.site_health_viewers set weekly_email_from=latest+1 where profile_id=f.owner;
+  perform pg_temp.expect(not exists(select from sevenbam_private.site_issues() where check_key='weekly'),'Warned about a Friday before it was turned on');
+end $$;
+do $$ begin
+  if has_function_privilege('authenticated','public.claim_site_health_emails()','execute')
+    or has_function_privilege('authenticated','public.finish_site_health_email(uuid,date,text)','execute')
+    or has_function_privilege('authenticated','sevenbam_private.site_totals(uuid,date)','execute')
+    or has_table_privilege('authenticated','public.site_health_emails','select')
+    or not has_function_privilege('service_role','public.claim_site_health_emails()','execute') then
+    raise exception 'The wrong people can use the Friday email';
+  end if;
+end $$;
+
 -- Nobody else gets in, and the lists cannot be read or changed from the app.
 select pg_temp.act_as(player) from fixture;
 set local role authenticated;

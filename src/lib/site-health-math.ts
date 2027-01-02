@@ -1,7 +1,7 @@
 export type Range = '7' | '30' | '90' | 'all';
 export type Totals = Record<
   'active' | 'web' | 'both' | 'app' | 'new' | 'new_leagues' | 'held' | 'scored' | 'paid' | 'fee' | 'refunded', number>;
-export type SiteCheck = { key: 'emails' | 'jobs' | 'disputes' | 'stripe'; count: number; oldest: string | null; dismissed: boolean };
+export type SiteCheck = { key: 'emails' | 'jobs' | 'disputes' | 'stripe' | 'weekly'; count: number; oldest: string | null; dismissed: boolean };
 export type SiteHealth = {
   /** The first day anybody joined, as 2026-08-10. Every chart starts here. */
   start: string;
@@ -71,5 +71,6 @@ export function checkText(check: SiteCheck) {
     jobs: { title: 'Background jobs', detail: `${check.count} failing.${oldest}` },
     disputes: { title: 'Payment disputes', detail: `${check.count} open.${oldest}` },
     stripe: { title: 'Stripe accounts', detail: `${check.count} not ready.` },
+    weekly: { title: 'Friday email', detail: `${check.count} not sent.` },
   }[check.key];
 }
