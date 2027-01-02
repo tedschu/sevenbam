@@ -70,7 +70,7 @@ begin
   perform pg_temp.act_as(f.sub);
   perform public.change_sub_pool(f.meetup,'available');
   if (select count(*) from public.notification_outbox where session_id=f.meetup and pool_available
-      and recipient_id in (f.org,f.overlap))<>2 then raise exception 'Missing organizer availability email'; end if;
+      and recipient_id in (f.org,f.overlap))<>0 then raise exception 'A reply alone must not email organizers'; end if;
   update public.notification_outbox set sent_at=now() where session_id=f.meetup;
   perform pg_temp.act_as(f.org);
   perform public.change_sub_pool(f.meetup,'assign',t,f.sub);
@@ -354,10 +354,10 @@ begin
   if (select count(*) from sevenbam_private.pool_notices where session_id=meetup_id
       and recipient=f.org and visible_at>now() and message like '% is available to sub.')<>2
     or (select count(*) from public.notification_outbox where session_id=meetup_id
-      and recipient_id=f.org and pool_available)<>2
+      and recipient_id=f.org and pool_available)<>0
     or exists(select from public.pending_notifications where session_id=meetup_id
       and pool_message like '% is available to sub.')
-    then raise exception 'Expected held availability notices and emails'; end if;
+    then raise exception 'Expected held availability notices and no emails'; end if;
   perform public.change_sub_pool(meetup_id,'claim',t);
   if (select count(*) from public.notification_outbox where session_id=meetup_id
       and recipient_id=f.sub and pool_receipt)<>1
@@ -375,8 +375,6 @@ begin
       and recipient_email like 'Pool.%' and pool_message='Your seat at Table 1 is confirmed.' and deliverable)
     then raise exception 'Missing final confirmation'; end if;
   if exists(select from public.notification_outbox where session_id=meetup_id and pool_available and subject_id=f.sub)
-    or not exists(select from public.pending_notifications where session_id=meetup_id
-      and deliverable and pool_message='Away is available to sub.')
     or not exists(select from public.pending_notifications where session_id=meetup_id
       and recipient_email like 'Organizer.%' and deliverable and remaining_posts=0
       and organizer_claims='[{"name":"Regular","table":1},{"name":"Pool","table":1}]'::jsonb
