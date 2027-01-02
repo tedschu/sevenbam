@@ -482,3 +482,11 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/notify-dropouts/deno.json"
 entrypoint = "./functions/notify-dropouts/index.ts"
+
+[functions.site-health-email]
+enabled = true
+# No JWT. The caller is the database's Friday job, which sends a key that only the
+# database holds. The handler checks it before it reads anything.
+verify_jwt = false
+import_map = "./functions/site-health-email/deno.json"
+entrypoint = "./functions/site-health-email/index.ts"
