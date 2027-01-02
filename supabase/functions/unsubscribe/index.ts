@@ -16,6 +16,8 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
+import { reported } from '../_shared/report-errors.ts';
+
 /** The two switches on `notification_settings`, and the only values the link may carry. */
 const Switches: Record<string, string> = {
   game_is_on: 'table updates, substitute notices and availability reminders',
@@ -101,7 +103,7 @@ async function paramsOf(request: Request) {
   return { token, setting };
 }
 
-Deno.serve(async (request) => {
+Deno.serve(reported('unsubscribe', async (request) => {
   const { token, setting } = await paramsOf(request);
   const description = Switches[setting];
 
@@ -181,4 +183,4 @@ Deno.serve(async (request) => {
        <p>You can turn it back on any time under Email alerts on your profile.</p>`
     )
   );
-});
+}));

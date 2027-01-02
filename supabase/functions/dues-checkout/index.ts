@@ -5,6 +5,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 
+import { reported } from '../_shared/report-errors.ts';
 import { type Attempt, checkoutRequest } from './request.ts';
 
 const StripeUrl = 'https://api.stripe.com/v1/checkout/sessions';
@@ -51,7 +52,7 @@ async function stripe(key: string, account: string, path: string, body?: URLSear
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
+  fetch: reported('dues-checkout', withSupabase({ auth: 'user' }, async (req, ctx) => {
     const key = Deno.env.get('STRIPE_SECRET_KEY');
     const origin = Deno.env.get('APP_ORIGIN')?.replace(/\/$/, '');
     if (!key || !origin) return bad(501, 'not_configured');
@@ -117,5 +118,5 @@ export default {
     } catch {
       return bad(502, 'stripe_unavailable');
     }
-  }),
+  })),
 };

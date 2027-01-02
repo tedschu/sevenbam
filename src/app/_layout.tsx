@@ -15,6 +15,7 @@ import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { PoolUpdatesProvider } from '@/components/pool-updates';
 import AppTabs from '@/components/app-tabs';
 import { LeagueInviteSheet } from '@/components/league-invite-sheet';
+import { ErrorScreen } from '@/components/error-screen';
 import { EmailAppSheet } from '@/components/email-app-sheet';
 import { EmailInviteSheet } from '@/components/email-invite-sheet';
 import { HomeScreenSheet } from '@/components/home-screen-sheet';
@@ -30,6 +31,7 @@ import {
 import { clearAdminStatus, refreshAdminStatus } from '@/hooks/use-global-view';
 import { clearProfileSetup, refreshProfileSetup } from '@/hooks/use-profile-setup';
 import { adoptRecoverySession, isPasswordResetPending } from '@/lib/auth';
+import { listenForErrors, setErrorScreen } from '@/lib/error-reports';
 import { rememberEmailInvite } from '@/lib/league-invites';
 import { syncMyAvatar } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -37,8 +39,13 @@ import LoginScreen from './login';
 
 SplashScreen.preventAutoHideAsync();
 
+/** Expo Router shows this when a screen crashes. */
+export { ErrorScreen as ErrorBoundary };
+
 export default function TabLayout() {
   const pathname = usePathname();
+  useEffect(() => setErrorScreen(pathname), [pathname]);
+  useEffect(listenForErrors, []);
   if (process.env.EXPO_PUBLIC_SHARED_SEAT_PREVIEW === '1' && pathname === '/shared-seat-preview') return <Slot />;
   return <AuthenticatedLayout />;
 }

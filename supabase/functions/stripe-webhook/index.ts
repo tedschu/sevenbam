@@ -8,6 +8,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { reported } from '../_shared/report-errors.ts';
 import { disputeEmail } from './dispute-email.ts';
 import { paymentFrom } from './payment.ts';
 import { carriesOurFee, changedPayment, paymentState } from './refunds.ts';
@@ -44,7 +45,7 @@ async function emailAboutDispute(supabase: SupabaseClient, account: string, inte
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(reported('stripe-webhook', async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
   const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
   const key = Deno.env.get('STRIPE_SECRET_KEY');
@@ -81,8 +82,9 @@ Deno.serve(async (req) => {
         p_account: account, p_payment_intent: intent, ...paymentState(refunds.data, disputes.data),
       });
       if (error) throw new Error(`${error.code} ${error.message}`);
-      // The message about the payment itself may still be on its way.
-      if (data === 'unknown') throw new Error('The payment is not recorded yet');
+      // The message about the payment itself may still be on its way. Stripe retries
+      // after any refusal, and this one is expected, so it is not saved as an error.
+      if (data === 'unknown') return new Response('Not recorded yet', { status: 409 });
       if (data === 'refunded') {
         // Stripe keeps a platform's fee on refunds unless the platform returns it.
         // It never gives back more than was taken, so a repeat is safe.
@@ -107,4 +109,4 @@ Deno.serve(async (req) => {
     return new Response('Not recorded', { status: 500 });
   }
   return new Response(data as string);
-});
+}));

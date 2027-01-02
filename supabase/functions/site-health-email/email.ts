@@ -17,6 +17,7 @@ export type Health = {
   stripe_ready: number;
   stripe_total: number;
   checks: { key: string; count: number; oldest: string | null; dismissed: boolean }[];
+  errors: { source: string; place: string; problem: string; times: number }[];
   changes: { on: string; note: string }[];
 };
 
@@ -57,6 +58,7 @@ const Checks: Record<string, [title: string, state: string]> = {
   disputes: ['Payment disputes', 'open'],
   stripe: ['Stripe accounts', 'not ready'],
   weekly: ['Friday email', 'not sent'],
+  errors: ['App errors', 'to fix'],
 };
 
 export function siteHealthEmail(health: Health, origin: string) {
@@ -69,8 +71,11 @@ export function siteHealthEmail(health: Health, origin: string) {
     const [title, state] = Checks[check.key] ?? [check.key, 'open'];
     const oldest = check.oldest ? new Date(check.oldest).toLocaleDateString('en-US',
       { month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) : null;
-    return { title, value: `${check.count} ${state}`, since: oldest ? `${check.key === 'jobs' ? 'Since' : 'Oldest:'} ${oldest}` : '' };
+    return { key: check.key, title, value: `${check.count} ${state}`, since: oldest ? `${check.key === 'jobs' || check.key === 'errors' ? 'Since' : 'Oldest:'} ${oldest}` : '' };
   });
+  // Only while the warning is open, so dismissing it hides the list too.
+  const errors = open.some((check) => check.key === 'errors') ? health.errors : [];
+  const errorLine = (error: Health['errors'][number]) => `${error.place} (${error.source}), ${error.times === 1 ? 'once' : `${error.times} times`}`;
   const days = health.daily.active.slice(-7);
   const names = days.map((_, i) => day(health.through, i - days.length + 1, { weekday: 'short' }));
   const compared = (label: string, key: keyof Totals) =>
@@ -95,6 +100,7 @@ export function siteHealthEmail(health: Health, origin: string) {
   const text = [
     `Seven Bam this week, ${dates}`, `Open the live page: ${page}`, '',
     'NEEDS ATTENTION', ...(open.length ? open.map((c) => `${c.title}: ${c.value}${c.since ? ` (${c.since})` : ''}`) : ['No open issues']),
+    ...errors.map((error) => `- ${errorLine(error)}: ${error.problem}`),
     `Open payment disputes: ${health.disputes}`, `Stripe accounts ready: ${stripe}`, '',
     'PEOPLE', `Active people: ${now.active} (${change(now.active, before?.active)})`, `New accounts: ${now.new} (${change(now.new, before?.new)})`,
     `Accounts: ${health.accounts}`, `Each day: ${days.map((n, i) => `${names[i]} ${n}`).join(', ')}`,
@@ -147,6 +153,7 @@ ${small(dates, '4px 0 16px')}
 <a href="${escapeHtml(page)}" style="${Font}display:block;padding:13px 22px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none">Open the live page</a></td></tr></table>
 ${box('Needs attention', table([
     ...(open.length ? open.map((c) => row(c.title, c.value, c.since, true)) : [row('No open issues', '')]),
+    ...errors.map((error) => row(errorLine(error), '', error.problem)),
     row('Open payment disputes', health.disputes), row('Stripe accounts ready', stripe)]))}
 ${box('People', cells(cell(now.active, change(now.active, before?.active), 'Active people', '#2fb7a6', 50),
     cell(now.new, change(now.new, before?.new), 'New accounts', '#ffd44d', 50)),

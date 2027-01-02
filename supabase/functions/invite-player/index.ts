@@ -5,6 +5,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 
+import { reportError, reported } from '../_shared/report-errors.ts';
 import { inviteEmail } from './email.ts';
 
 function bad(status: number, error: string) {
@@ -12,7 +13,7 @@ function bad(status: number, error: string) {
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, async (req, ctx) => {
+  fetch: reported('invite-player', withSupabase({ auth: 'user' }, async (req, ctx) => {
     const key = Deno.env.get('RESEND_API_KEY');
     const from = Deno.env.get('RESEND_FROM');
     const origin = Deno.env.get('APP_ORIGIN');
@@ -43,7 +44,8 @@ export default {
     } catch (cause) {
       console.error('Invite email failed', invite, cause instanceof Error ? cause.message : cause);
       await ctx.supabaseAdmin.rpc('release_invite_email', { p_invite: invite });
+      await reportError('invite-player', 'The invite email did not send');
       return Response.json({ status: 'not_emailed' });
     }
-  }),
+  })),
 };
