@@ -477,7 +477,7 @@ entrypoint = "./functions/stripe-webhook/index.ts"
 
 [functions.notify-dropouts]
 enabled = true
-# No JWT. The caller is the database's minute job, which sends a key that only the
+# No JWT. The caller is the database's email job, which sends a key that only the
 # database holds. The handler checks it before it reads anything.
 verify_jwt = false
 import_map = "./functions/notify-dropouts/deno.json"

@@ -425,7 +425,7 @@ Deno.serve(async (request) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   );
 
-  // Only the database's minute job may ask for a send. It proves itself with a
+  // Only the database's email job may ask for a send. It proves itself with a
   // key the database made and keeps, so there is none here to set or go stale.
   const caller = await supabase.rpc('is_outbox_caller', {
     p_key: request.headers.get('x-outbox-key') ?? '',
