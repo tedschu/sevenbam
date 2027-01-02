@@ -27,6 +27,9 @@ const BatchSize = 50;
 /** Matches `attempts < 5` in the pending_notifications view. Five failures is a dead address. */
 const MaxAttempts = 5;
 
+/** Matches dispatch_notification_outbox. Meetup news is no use a day late. */
+const MaxAgeMs = 24 * 60 * 60 * 1000;
+
 const AppOrigin = Deno.env.get('APP_ORIGIN') ?? 'https://tschusters-team-mahjong.expo.app';
 
 /** One meetup in the combined substitute email, as pending_sub_replies returns it. */
@@ -405,7 +408,7 @@ async function send(apiKey: string, from: string, row: Pending) {
   }
 }
 
-Deno.serve(async () => {
+Deno.serve(async (request) => {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('RESEND_FROM');
 
@@ -422,10 +425,20 @@ Deno.serve(async () => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   );
 
+  // Only the database's minute job may ask for a send. It proves itself with a
+  // key the database made and keeps, so there is none here to set or go stale.
+  const caller = await supabase.rpc('is_outbox_caller', {
+    p_key: request.headers.get('x-outbox-key') ?? '',
+  });
+  if (caller.error) return Response.json({ error: caller.error.message }, { status: 500 });
+  if (caller.data !== true) return Response.json({ error: 'Not allowed.' }, { status: 401 });
+
   const { data, error } = await supabase
     .from('pending_notifications')
     .select('*')
     .not('session_id', 'is', null)
+    // The database retires these first. Checked again so a late one never goes.
+    .gt('created_at', new Date(Date.now() - MaxAgeMs).toISOString())
     .order('created_at')
     .limit(BatchSize);
 
