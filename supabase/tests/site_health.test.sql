@@ -96,6 +96,34 @@ begin
   perform pg_temp.expect(public.site_health()->'checks' @> '[{"key":"emails","dismissed":false}]','Undo did nothing');
 end $$;
 
+-- A failing background job. The local test database gets a stand-in scheduler.
+do $$ begin
+  if to_regclass('cron.job_run_details') is null then
+    create schema cron;
+    create table cron.job(jobid bigint generated always as identity primary key, jobname text, active boolean default true);
+    create table cron.job_run_details(jobid bigint, runid bigint primary key, status text, start_time timestamptz);
+    create function cron.schedule(p_name text, p_when text, p_what text) returns bigint language sql as
+      'insert into cron.job(jobname) values(p_name) returning jobid';
+  end if;
+end $$;
+do $$
+declare j bigint:=cron.schedule('site-health-test','0 0 1 1 *','select 1'); top bigint; i record;
+begin
+  select coalesce(max(runid),0) into top from cron.job_run_details;
+  insert into cron.job_run_details(jobid,runid,status,start_time) values
+    (j,top+1,'failed',now()-interval '5 hours'),(j,top+2,'succeeded',now()-interval '4 hours'),
+    (j,top+3,'failed',now()-interval '3 hours'),(j,top+4,'failed',now()-interval '2 hours');
+  select * into i from sevenbam_private.site_issues() where check_key='jobs' and item like j||':%';
+  perform pg_temp.expect(i.since=now()-interval '3 hours','A failing job should count from its first failure since it worked');
+  -- Its last success is now further back than the page reads.
+  insert into cron.job_run_details(jobid,runid,status,start_time)
+    select j,top+4+n,'failed',now()-interval '1 hour' from generate_series(1,20010) n;
+  select * into i from sevenbam_private.site_issues() where check_key='jobs' and item like j||':%';
+  perform pg_temp.expect(i.item=j||':never' and i.since is null,'Read more history than it should, or lost the warning');
+  insert into cron.job_run_details(jobid,runid,status,start_time) values(j,top+30000,'succeeded',now());
+  perform pg_temp.expect(not exists(select from sevenbam_private.site_issues() where check_key='jobs' and item like j||':%'),'Warned about a job that works again');
+end $$;
+
 -- Nobody else gets in, and the lists cannot be read or changed from the app.
 select pg_temp.act_as(player) from fixture;
 set local role authenticated;
