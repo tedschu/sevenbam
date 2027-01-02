@@ -17,6 +17,7 @@ import { createClient } from '@supabase/supabase-js';
 
 import { availabilityEmail } from './availability-email.ts';
 import { renderPoolEmail } from './pool-email.ts';
+import { renderSubRepliesEmail } from './sub-replies-email.ts';
 
 const ResendUrl = 'https://api.resend.com/emails';
 
@@ -28,11 +29,23 @@ const MaxAttempts = 5;
 
 const AppOrigin = Deno.env.get('APP_ORIGIN') ?? 'https://tschusters-team-mahjong.expo.app';
 
+/** One meetup in the combined substitute email, as pending_sub_replies returns it. */
+type SubReplies = {
+  league: string;
+  date_time: string;
+  time_zone: string | null;
+  session_id: string;
+  seats: number;
+  available: string[];
+  gone: string[];
+};
+
 type Pending = {
   reminder_role?: Parameters<typeof availabilityEmail>[5];
   attempts: number;
   id: string;
-  kind: 'dropout' | 'match_full' | 'match_reopened' | 'pool' | 'availability';
+  kind: 'dropout' | 'match_full' | 'match_reopened' | 'pool' | 'availability' | 'sub_replies';
+  sub_meetups?: SubReplies[];
   pool_message: string | null;
   deliverable?: boolean;
   pool_event?: Parameters<typeof renderPoolEmail>[0]['event'];
@@ -70,6 +83,7 @@ const SwitchFor: Record<Pending['kind'], string> = {
   match_full: 'game_is_on',
   pool: 'game_is_on',
   availability: 'game_is_on',
+  sub_replies: 'game_is_on',
 };
 
 /**
@@ -125,7 +139,7 @@ const AppTimeZone = Deno.env.get('APP_TIMEZONE') ?? undefined;
  * and do it again on every retry until the notice was abandoned. A mail with the
  * time in the wrong zone is a bad evening; a mail that never arrives is silence.
  */
-function zoneOf(row: Pending) {
+function zoneOf(row: { time_zone: string | null }) {
   for (const candidate of [row.time_zone, AppTimeZone]) {
     if (!candidate) continue;
     try {
@@ -318,6 +332,21 @@ function compose(row: Pending) {
     });
   }
   switch (row.kind) {
+    case 'sub_replies':
+      return renderSubRepliesEmail({
+        origin: AppOrigin,
+        settingsUrl: SettingsUrl,
+        greeting: greeting(row),
+        meetups: (row.sub_meetups ?? []).map((m) => ({
+          league: m.league,
+          sessionId: m.session_id,
+          day: formatDay(m.date_time, zoneOf(m)),
+          when: formatWhen(m.date_time, zoneOf(m)),
+          seats: m.seats,
+          available: m.available,
+          gone: m.gone,
+        })),
+      });
     case 'availability': {
       const zone = zoneOf(row);
       return availabilityEmail(row.league_name ?? 'your league', formatDay(row.date_time, zone),
@@ -421,6 +450,17 @@ Deno.serve(async () => {
         if (!data) continue;
         const fresh = data as { notification: Pending; reminder_role: Pending['reminder_role'] };
         current = { ...fresh.notification, reminder_role: fresh.reminder_role };
+      } else if (row.kind === 'sub_replies') {
+        const { data, error } = await supabase.rpc('pending_sub_replies', { p_id: row.id });
+        if (error) throw error;
+        const meetups = (data ?? []) as SubReplies[];
+        if (!meetups.length) {
+          // The seats filled, or the subs changed their minds, before this went out.
+          const { error } = await supabase.from('notification_outbox').delete().eq('id', row.id);
+          if (error) throw error;
+          continue;
+        }
+        current = { ...row, sub_meetups: meetups };
       } else if (row.pool_message) {
         const { data, error } = await supabase.from('pending_notifications')
           .select('*').eq('id', row.id).maybeSingle();
