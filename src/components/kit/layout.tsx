@@ -45,6 +45,7 @@ export function ScreenScaffold({
   animateRibbon = false,
   refreshControl,
   scrollRef,
+  wide = false,
   children,
 }: {
   ribbon?: RibbonVariant;
@@ -53,6 +54,8 @@ export function ScreenScaffold({
   /** Pull to refresh, for the screens that reload their own data. */
   refreshControl?: React.ReactElement<RefreshControlProps>;
   scrollRef?: React.Ref<ScrollView>;
+  /** Room for two columns in a desktop window. */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -67,7 +70,7 @@ export function ScreenScaffold({
           left to fill a desktop window the cards became bands and the ribbon a
           speck in the corner. On a phone this box is the whole width, so the
           ribbon's offsets still measure from the screen's own corner. */}
-      <View style={{ position: 'relative', width: '100%', maxWidth: 560, alignSelf: 'center' }}>
+      <View style={{ position: 'relative', width: '100%', maxWidth: wide ? 1040 : 560, alignSelf: 'center' }}>
         {/* First, so everything else paints on top of it. */}
         {ribbon ? <Ribbon variant={ribbon} style={ribbonStyle} animateIn={animateRibbon} /> : null}
         <View

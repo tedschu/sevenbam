@@ -16,7 +16,8 @@ create table auth.users (
   confirmation_token text, recovery_token text, email_change text,
   email_change_token_new text, email_change_token_current text, reauthentication_token text
 );
-create table auth.refresh_tokens (user_id text);
+create table auth.sessions (id uuid primary key, user_id uuid, user_agent text, created_at timestamptz);
+create table auth.refresh_tokens (user_id text, session_id uuid, created_at timestamptz);
 create table auth.flow_state (user_id uuid);
 create function auth.uid() returns uuid language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claim.sub', true),''),
