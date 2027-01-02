@@ -51,6 +51,8 @@ export default function AppTabs() {
           <TabTrigger name="profile" href="/profile" asChild>
             <TabBarButton icon="profile" label="Profile" badge={needsSetup} />
           </TabTrigger>
+          {/* Opened from Profile. A page needs an entry here to open at all. */}
+          <TabTrigger name="site-health" href="/site-health" style={{ display: 'none' }} />
         </TabBarShell>
       </TabList>
     </Tabs>

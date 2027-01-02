@@ -1020,6 +1020,9 @@ export type Database = {
         Returns: number
       }
       is_admin: { Args: never; Returns: boolean }
+      is_site_health_viewer: { Args: never; Returns: boolean }
+      site_health: { Args: never; Returns: Json }
+      dismiss_site_check: { Args: { p_check: string; p_dismiss: boolean }; Returns: undefined }
       is_league_member: { Args: { p_league: string }; Returns: boolean }
       is_league_organizer: { Args: { p_league: string }; Returns: boolean }
       join_league_with_token: { Args: { p_token: string; p_as_substitute?: boolean }; Returns: string }

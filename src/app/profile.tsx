@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { Image } from 'expo-image';
 
 import { GlobalViewRow } from '@/components/global-view-toggle';
+import { SiteHealthLink } from '@/components/site-health-link';
 import { PlaceAutocompleteInput } from '@/components/place-autocomplete-input';
 import { Button, GradientButton, Toggle } from '@/components/kit/controls';
 import { FilterChip } from '@/components/kit/filters';
@@ -565,6 +566,7 @@ export default function ProfileScreen() {
           what every other screen is showing, which is closer to signing out
           than to a field. Drawn for nobody else — see GlobalViewRow. */}
       <GlobalViewRow />
+      <SiteHealthLink />
 
       <EmailAppSetting />
 
