@@ -5,11 +5,12 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
+import { reported } from '../_shared/report-errors.ts';
 import { type Health, siteHealthEmail } from './email.ts';
 
 type Due = { profile_id: string; friday: string; email: string; health: Health };
 
-Deno.serve(async (request) => {
+Deno.serve(reported('site-health-email', async (request) => {
   const key = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('RESEND_FROM');
   const origin = Deno.env.get('APP_ORIGIN') ?? 'https://tschusters-team-mahjong.expo.app';
@@ -45,4 +46,4 @@ Deno.serve(async (request) => {
     if (problem) { failed += 1; console.error('Friday email failed', problem); } else sent += 1;
   }
   return Response.json({ sent, failed });
-});
+}));

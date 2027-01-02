@@ -7,7 +7,7 @@ const totals = { active: 23, web: 13, both: 10, app: 0, new: 1, new_leagues: 2, 
 const health = {
   through: '2027-01-07', now: { 7: totals }, before: { 7: { ...totals, active: 5, new_leagues: 1, paid: 0, fee: 0 } },
   daily: { active: [9, 9, 2, 1, 1, 7, 10, 19, 4] }, accounts: 46, leagues: 6, league_people: 31, next7: 4, next30: 14,
-  disputes: 0, stripe_ready: 1, stripe_total: 1, checks: [], changes: [{ on: '2027-01-02', note: 'Tables <b>& subs</b>' }],
+  disputes: 0, stripe_ready: 1, stripe_total: 1, checks: [], errors: [], changes: [{ on: '2027-01-02', note: 'Tables <b>& subs</b>' }],
 };
 
 test('the email says changes the way the page does', () => {
@@ -34,4 +34,13 @@ test('open issues are listed, dismissed ones are not', () => {
   assert.equal(mail.subject, 'Seven Bam this week: 23 active, 1 to check');
   assert.match(mail.text, /Meetup emails: 101 unsent \(Oldest: Sep 3\)/);
   assert.doesNotMatch(mail.html, /Background jobs|No open issues/);
+});
+
+test('broken things are listed until the warning is dismissed', () => {
+  const errors = [{ source: 'Web', place: 'My Leagues', problem: 'TypeError: x is <undefined>', version: '1.1.0', times: 3, last: '2027-01-07T18:00:00Z' }];
+  const check = { key: 'errors', count: 1, oldest: '2027-01-06T18:00:00Z', dismissed: false };
+  const mail = siteHealthEmail({ ...health, errors, checks: [check] }, 'https://app.test');
+  assert.match(mail.text, /App errors: 1 to fix \(Since Jan 6\)\n- My Leagues \(Web\), 3 times: TypeError/);
+  assert.match(mail.html, /x is &lt;undefined&gt;/);
+  assert.doesNotMatch(siteHealthEmail({ ...health, errors, checks: [{ ...check, dismissed: true }] }, 'https://app.test').text, /TypeError/);
 });

@@ -37,6 +37,9 @@ App privacy answers to check at the same time:
 - **Purchase History**: collected, linked to the person, used for app functionality,
   not used for tracking. The app keeps who paid, how much and when.
 - **Payment Info**: not collected. Card details are entered on Stripe's page.
+- **Crash Data**: collected from the first version after 1.1.0, not linked to the person,
+  used for app functionality, not used for tracking. Reports hold the screen, the app
+  version and a cleaned-up message. Add this before submitting that version.
 
 ## Done in App Store Connect for the first submission
 

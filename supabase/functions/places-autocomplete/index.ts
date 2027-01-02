@@ -8,6 +8,8 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { withSupabase } from '@supabase/server';
 
+import { reported } from '../_shared/report-errors.ts';
+
 const AutocompleteUrl = 'https://places.googleapis.com/v1/places:autocomplete';
 const DetailsUrl = 'https://places.googleapis.com/v1/places';
 
@@ -167,7 +169,7 @@ function parseBias(raw: string | undefined) {
 }
 
 export default {
-  fetch: withSupabase({ auth: 'user' }, async (req) => {
+  fetch: reported('places-autocomplete', withSupabase({ auth: 'user' }, async (req) => {
     const apiKey = Deno.env.get('GOOGLE_MAPS_API_KEY');
 
     // 501 rather than 500: the deployment is fine, the feature just is not set
@@ -273,5 +275,5 @@ export default {
       .filter((suggestion) => suggestion.text.length > 0);
 
     return Response.json({ suggestions });
-  }),
+  })),
 };

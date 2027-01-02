@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 
 import type { Database } from './database.types';
+import { watchedFetch } from './error-reports';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -57,6 +58,7 @@ export const landingHash =
   Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.hash : '';
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: watchedFetch },
   auth: {
     storage: CustomStorageAdapter,
     autoRefreshToken: true,
@@ -85,6 +87,7 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
  * writing over the real session.
  */
 export const recoveryClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: watchedFetch },
   auth: {
     storageKey: 'sevenbam-recovery',
     flowType: 'implicit',

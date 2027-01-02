@@ -6,10 +6,10 @@ import { Button, IconButton, SegmentedControl, TextLink } from '@/components/kit
 import { Icon } from '@/components/kit/icons';
 import { Card, CardLine, ScreenScaffold, SectionHeader, TitleBlock } from '@/components/kit/layout';
 import { BarChart, HealthTile, ShareBars } from '@/components/site-health-charts';
-import { colors, pillTones, text } from '@/constants/design';
+import { colors, fonts, pillTones, text } from '@/constants/design';
 import { dismissSiteCheck, fetchSiteHealth } from '@/lib/site-health';
 import {
-  chartBars, checkText, dayLabel, longChange, money, shortChange,
+  chartBars, checkText, dayLabel, errorTimes, longChange, money, shortChange,
   type Range, type SiteCheck, type SiteHealth, type Totals,
 } from '@/lib/site-health-math';
 
@@ -64,10 +64,19 @@ function NeedsAttention({ health, onDismiss }: { health: SiteHealth; onDismiss: 
         {open.map((check) => {
           const { title, detail } = checkText(check);
           return (
-            <View key={check.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Dot ok={false} />
-              <View style={{ flex: 1 }}><Heading title={title} detail={detail} /></View>
-              <IconButton icon="close" accessibilityLabel={`Dismiss: ${title}`} onPress={() => onDismiss([check.key], true)} />
+            <View key={check.key} style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Dot ok={false} />
+                <View style={{ flex: 1 }}><Heading title={title} detail={detail} /></View>
+                <IconButton icon="close" accessibilityLabel={`Dismiss: ${title}`} onPress={() => onDismiss([check.key], true)} />
+              </View>
+              {check.key === 'errors' ? health.errors.map((error) => (
+                <View key={error.source + error.place + error.problem + error.version} style={{ paddingLeft: 48, gap: 2 }}>
+                  <Text style={[text.meta, { color: colors.ink, fontFamily: fonts.semibold }]}>{`${error.place} · ${error.source}${error.version ? ` ${error.version}` : ''}`}</Text>
+                  <Text selectable style={[text.meta, { color: colors.ink }]}>{error.problem}</Text>
+                  <Text style={[text.meta, { color: colors.inkMuted }]}>{errorTimes(error)}</Text>
+                </View>
+              )) : null}
             </View>
           );
         })}

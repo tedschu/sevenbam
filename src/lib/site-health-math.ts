@@ -1,7 +1,9 @@
 export type Range = '7' | '30' | '90' | 'all';
 export type Totals = Record<
   'active' | 'web' | 'both' | 'app' | 'new' | 'new_leagues' | 'held' | 'scored' | 'paid' | 'fee' | 'refunded', number>;
-export type SiteCheck = { key: 'emails' | 'jobs' | 'disputes' | 'stripe' | 'weekly'; count: number; oldest: string | null; dismissed: boolean };
+export type SiteCheck = { key: 'emails' | 'jobs' | 'disputes' | 'stripe' | 'weekly' | 'errors'; count: number; oldest: string | null; dismissed: boolean };
+/** Something broken, with nothing in it about who it happened to. */
+export type SiteError = { source: string; place: string; problem: string; version: string; times: number; last: string };
 export type SiteHealth = {
   /** The first day anybody joined, as 2026-08-10. Every chart starts here. */
   start: string;
@@ -21,6 +23,8 @@ export type SiteHealth = {
   stripe_ready: number;
   stripe_total: number;
   checks: SiteCheck[];
+  /** The latest five. */
+  errors: SiteError[];
   changes: { on: string; note: string }[];
 };
 
@@ -62,15 +66,22 @@ export function chartBars(health: SiteHealth, series: 'active' | 'new', range: R
   return counts.slice(week).map((count, i) => ({ count, label: `Week of ${dayLabel(health.start, (week + i) * 7)}` }));
 }
 
+/** "3 times, last on Jan 2". */
+export function errorTimes(error: SiteError) {
+  const last = new Date(error.last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `${error.times === 1 ? 'Once' : `${error.times} times`}, last on ${last}`;
+}
+
 /** Fixed wording for each check. Only the numbers change. */
 export function checkText(check: SiteCheck) {
   const oldest = check.oldest
-    ? ` ${check.key === 'jobs' ? 'Since' : 'Oldest:'} ${new Date(check.oldest).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : '';
+    ? ` ${check.key === 'jobs' || check.key === 'errors' ? 'Since' : 'Oldest:'} ${new Date(check.oldest).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : '';
   return {
     emails: { title: 'Meetup emails', detail: `${check.count} unsent.${oldest}` },
     jobs: { title: 'Background jobs', detail: `${check.count} failing.${oldest}` },
     disputes: { title: 'Payment disputes', detail: `${check.count} open.${oldest}` },
     stripe: { title: 'Stripe accounts', detail: `${check.count} not ready.` },
+    errors: { title: 'App errors', detail: `${check.count} ${check.count === 1 ? 'needs' : 'need'} fixing.${oldest}` },
     weekly: { title: 'Friday email', detail: `${check.count} not sent.` },
   }[check.key];
 }

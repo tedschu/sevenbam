@@ -15,6 +15,7 @@
 import '@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from '@supabase/supabase-js';
 
+import { reported } from '../_shared/report-errors.ts';
 import { availabilityEmail } from './availability-email.ts';
 import { renderPoolEmail } from './pool-email.ts';
 import { renderSubRepliesEmail } from './sub-replies-email.ts';
@@ -408,7 +409,7 @@ async function send(apiKey: string, from: string, row: Pending) {
   }
 }
 
-Deno.serve(async (request) => {
+Deno.serve(reported('notify-dropouts', async (request) => {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   const from = Deno.env.get('RESEND_FROM');
 
@@ -509,4 +510,4 @@ Deno.serve(async (request) => {
   }
 
   return Response.json({ considered: rows.length, sent, failed });
-});
+}));
